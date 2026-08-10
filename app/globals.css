@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * PharmaLink design tokens — defined ONCE here as CSS variables.
+ * Components must never hardcode hex values; use the Tailwind
+ * color tokens mapped in tailwind.config.ts (bg-primary, text-ink-muted, ...).
+ *
+ * Palette rationale (see PRD §14): teal-green primary = trust + health,
+ * terracotta accent reserved ONLY for time-sensitive moments.
+ */
+
+:root {
+  --color-primary: #1d6f5c; /* deep teal-green — trust, health, calm urgency */
+  --color-primary-foreground: #f5faf8;
+  --color-accent: #e67e4d; /* warm terracotta-orange — ONLY time-sensitive CTAs */
+  --color-accent-foreground: #2a1408;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f3f6f5;
+  --color-ink: #14261f; /* near-black with a green undertone for headings */
+  --color-ink-muted: #5b6b65;
+  --color-success: #2e8b57;
+  --color-warning: #c4841d;
+  --color-danger: #c0392b;
+  --color-border: #e1e7e4;
+}
+
+.dark {
+  --color-primary: #4fbf9f;
+  --color-primary-foreground: #0b1512;
+  --color-accent: #f2905f;
+  --color-accent-foreground: #1b0d04;
+  --color-surface: #10201b;
+  --color-surface-muted: #16281f;
+  --color-ink: #eaf3f0;
+  --color-ink-muted: #9db3ac;
+  --color-success: #4cb782;
+  --color-warning: #e0a83e;
+  --color-danger: #e0574a;
+  --color-border: #223930;
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}

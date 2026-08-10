@@ -1,0 +1,72 @@
+import { z } from "zod";
+
+/**
+ * Validated environment accessor. Reading env vars directly (`process.env.X`)
+ * elsewhere in the codebase is a code smell — this module fails fast with a
+ * descriptive error at first access if a required value is missing, instead of
+ * letting the app boot half-configured and break at runtime on first use.
+ *
+ * All values may be missing in local dev; they are provided via `.env.local`.
+ */
+
+const envSchema = z.object({
+  NODE_ENV: z
+    .enum(["development", "production", "test"])
+    .default("development"),
+  MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+  NEXTAUTH_URL: z.string().url().optional(),
+  NEXTAUTH_SECRET: z
+    .string()
+    .min(1, "NEXTAUTH_SECRET is required — generate one with `openssl rand -base64 32`"),
+
+  // OTP delivery. SMS requires a provider; otherwise OTPs are logged to the
+  // console in development so the flow is fully testable without paid APIs.
+  SMS_PROVIDER: z.enum(["msg91", "twilio", "console"]).default("console"),
+  MSG91_AUTH_KEY: z.string().optional(),
+  MSG91_SENDER_ID: z.string().default("PHARML"),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM_NUMBER: z.string().optional(),
+
+  // Google Maps (server-side geocoding only; key never exposed to the client).
+  GOOGLE_MAPS_API_KEY: z.string().optional(),
+
+  // Web Push (VAPID) — wired in Phase 5.
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().email().optional(),
+
+  // Prescription image storage (Phase 2 / upload gate).
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+
+  // Guard for cron-triggered maintenance routes.
+  CRON_SECRET: z.string().optional(),
+});
+
+export type AppEnv = z.infer<typeof envSchema>;
+
+function loadEnv(): AppEnv {
+  const parsed = envSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const missing = parsed.error.issues
+      .map((i) => `${i.path.join(".")} — ${i.message}`)
+      .join("; ");
+    throw new Error(`Invalid environment configuration: ${missing}`);
+  }
+  return parsed.data;
+}
+
+let cached: AppEnv | null = null;
+
+/** Returns the validated environment. Cached after first access. */
+export function getEnv(): AppEnv {
+  if (!cached) cached = loadEnv();
+  return cached;
+}
+
+/** True when OTPs should be printed to the console instead of sent via SMS. */
+export function isConsoleSms(): boolean {
+  return getEnv().SMS_PROVIDER === "console";
+}
