@@ -15,6 +15,10 @@ const globalForMongoose = globalThis as unknown as {
   mongoosePromise?: Promise<typeof mongoose>;
 };
 
+// Next.js hot-reload attaches a new error listener on every module reload.
+// Raise the cap to silence the MaxListenersExceeded warning in dev.
+mongoose.connection.setMaxListeners(25);
+
 mongoose.connection.on("error", (error) => {
   // Surface connection errors instead of failing silently on the next query.
   console.error("[db] MongoDB connection error:", error);

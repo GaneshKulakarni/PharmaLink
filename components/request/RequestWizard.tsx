@@ -1,13 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MedicineSearch } from "@/components/request/MedicineSearch";
 import {
   DEFAULT_RADIUS_KM,
   PICKUP_DEADLINE_MINUTES,
   RADIUS_OPTIONS_KM,
 } from "@/lib/constants";
+
+// Leaflet touches `window` at import time — must be client-only.
+const MapPicker = dynamic(
+  () => import("@/components/request/MapPicker").then((m) => ({ default: m.MapPicker })),
+  { ssr: false, loading: () => (
+    <div className="flex h-80 items-center justify-center rounded-2xl border border-border bg-surface-muted/40">
+      <span className="text-sm text-ink-muted animate-pulse">Loading map…</span>
+    </div>
+  )}
+);
 import type { MedicineDTO } from "@/types";
 import {
   ClockIcon,
@@ -41,6 +53,9 @@ function formatPickupTime(minutes: number): string {
 }
 
 export function RequestWizard() {
+  // Portal requires the DOM — only render after mount.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   const router = useRouter();
   const [items, setItems] = useState<WizardItem[]>([]);
   const [radiusKm, setRadiusKm] = useState<number>(DEFAULT_RADIUS_KM);
@@ -429,11 +444,12 @@ export function RequestWizard() {
               4. Pickup location
             </h2>
             <p className="mt-0.5 text-sm text-ink-muted">
-              Choose a demo locality or enter coordinates directly.
+              Click anywhere on the map or drag the pin to set your location.
             </p>
           </div>
         </header>
 
+        {/* Quick-jump preset buttons — pan the map to that area */}
         <div className="mt-5 flex flex-wrap gap-2">
           {DEMO_LOCATIONS.map((location) => (
             <button
@@ -454,31 +470,16 @@ export function RequestWizard() {
           ))}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-4">
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-ink-muted">
-              Latitude
-            </span>
-            <input
-              type="number"
-              step="0.0001"
-              value={lat}
-              onChange={(event) => setLat(Number(event.target.value))}
-              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-ink-muted">
-              Longitude
-            </span>
-            <input
-              type="number"
-              step="0.0001"
-              value={lng}
-              onChange={(event) => setLng(Number(event.target.value))}
-              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
-            />
-          </label>
+        {/* Interactive map */}
+        <div className="mt-4">
+          <MapPicker
+            lat={lat}
+            lng={lng}
+            onChange={(newLat, newLng) => {
+              setLat(newLat);
+              setLng(newLng);
+            }}
+          />
         </div>
       </section>
 
@@ -548,39 +549,45 @@ export function RequestWizard() {
         </section>
       ) : null}
 
-      {/* Summary + submit */}
-      <section className="sticky bottom-4 rounded-2xl border border-primary/30 bg-primary p-5 text-primary-foreground shadow-xl shadow-primary/20 sm:bottom-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="text-sm">
-            <p className="font-semibold">
-              Ready to broadcast{" "}
-              <span className="text-accent">
-                {items.length} medicine{items.length === 1 ? "" : "s"}
-              </span>{" "}
-              to {radiusKm} km radius
-            </p>
-            <p className="text-xs text-primary-foreground/70">
-              Pickup by {formatPickupTime(effectivePickupMinutes)}
-            </p>
-            {error ? (
-              <p role="alert" className="mt-1 text-sm text-accent">
-                {error}
-              </p>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={submitting || items.length === 0}
-            className="inline-flex items-center gap-2 rounded-lg bg-surface px-6 py-3 font-semibold text-primary shadow-lg transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? "Broadcasting…" : "Broadcast to pharmacies"}
-            <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">
-              →
-            </span>
-          </button>
-        </div>
-      </section>
+      {/* Portal card — rendered on document.body so no parent stacking context can trap it */}
+      {mounted && createPortal(
+        <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999 }}>
+          <section className="rounded-2xl border border-primary/30 bg-primary px-4 py-3 text-primary-foreground shadow-xl shadow-primary/25" style={{ minWidth: 260, maxWidth: 340 }}>
+            <div className="flex items-center justify-between gap-3">
+              {/* Left: summary text */}
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold leading-snug">
+                  <span className="text-accent">
+                    {items.length} medicine{items.length === 1 ? "" : "s"}
+                  </span>
+                  {" · "}
+                  {radiusKm} km radius
+                </p>
+                <p className="text-[11px] leading-snug text-primary-foreground/65">
+                  by {formatPickupTime(effectivePickupMinutes)}
+                </p>
+                {error ? (
+                  <p role="alert" className="mt-0.5 text-[11px] leading-snug text-accent">
+                    {error}
+                  </p>
+                ) : null}
+              </div>
+
+              {/* Broadcast button */}
+              <button
+                type="button"
+                onClick={submit}
+                disabled={submitting || items.length === 0}
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-surface px-3.5 py-2 text-xs font-semibold text-primary shadow transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? "Sending…" : "Broadcast"}
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
