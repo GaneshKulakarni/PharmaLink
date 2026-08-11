@@ -107,6 +107,17 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
         expiresAt: request.expiresAt.toISOString(),
         status: request.status,
         prescriptionUrls: request.prescriptionUrls,
+        escalation: request.escalation
+          ? {
+              expandedAt: request.escalation.expandedAt?.toISOString() ?? null,
+              expandedToKm: request.escalation.expandedToKm ?? null,
+              combinedHintAt: request.escalation.combinedHintAt?.toISOString() ?? null,
+              combinedPharmacyIds:
+                request.escalation.combinedHint?.pharmacyIds.map((id) =>
+                  id.toString()
+                ) ?? [],
+            }
+          : null,
         createdAt: request.createdAt.toISOString(),
         order: order
           ? {

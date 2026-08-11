@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Skeleton } from "@/components/shared/Skeleton";
+import { BellIcon, SparkIcon, StoreIcon } from "@/components/icons";
 
 interface IncomingRequest {
   responseId: string;
@@ -24,6 +28,20 @@ function formatPickupTime(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+function usePickupCountdown(iso: string) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, []);
+  const diffMs = new Date(iso).getTime() - now;
+  const past = diffMs <= 0;
+  const totalSeconds = Math.max(0, Math.floor(diffMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return { past, label: `${minutes}m ${seconds.toString().padStart(2, "0")}s` };
 }
 
 export function IncomingRequests() {
@@ -95,153 +113,218 @@ export function IncomingRequests() {
 
   if (!data) {
     return (
-      <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-ink-muted">
-        Loading incoming requests…
+      <div className="space-y-3">
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-32 w-full" />
       </div>
     );
   }
 
   if (!data.pharmacy) {
     return (
-      <div className="rounded-2xl border border-border bg-surface-muted p-10 text-center">
-        <p className="font-display text-lg font-semibold text-ink">
-          No pharmacy profile yet
-        </p>
-        <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
-          Create your store profile and complete verification to start
-          receiving patient requests. Registration opens in the next phase of
-          the build.
-        </p>
-      </div>
+      <EmptyState
+        tone="accent"
+        icon={<StoreIcon className="h-7 w-7" />}
+        title="No pharmacy profile yet"
+        body="Create your store profile and complete verification to start receiving patient requests. Registration opens in the next phase of the build."
+      />
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm text-ink-muted">
-          Incoming requests for{" "}
-          <span className="font-semibold text-ink">{data.pharmacy.storeName}</span>
-        </p>
-        {data.pharmacy.verified ? (
-          <StatusBadge status="verified" kind="verification" />
-        ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-mono text-xs tracking-widest text-ink-muted uppercase">
+            Incoming
+          </p>
+          <h2 className="font-display mt-0.5 text-xl font-semibold text-ink">
+            {data.pharmacy.storeName}
+          </h2>
+        </div>
+        <div className="flex items-center gap-2">
+          {data.pharmacy.verified ? (
+            <StatusBadge status="verified" kind="verification" />
+          ) : null}
+          <Link
+            href="/pharmacy/orders"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors hover:border-primary/40 hover:bg-surface-muted"
+          >
+            <BellIcon className="h-4 w-4" />
+            Active pickups
+          </Link>
+        </div>
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p
+          role="alert"
+          className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+        >
           {error}
         </p>
       ) : null}
       {feedback ? (
-        <p role="status" className="text-sm text-success">
+        <p
+          role="status"
+          className="rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm text-success"
+        >
           {feedback}
         </p>
       ) : null}
 
       {data.requests.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
-          <p className="font-display text-lg font-semibold text-ink">
-            No active requests
-          </p>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-ink-muted">
-            When a patient broadcasts a request within your radius, it appears
-            here with item-by-item availability checkboxes.
-          </p>
-        </div>
+        <EmptyState
+          tone="primary"
+          icon={<SparkIcon className="h-7 w-7" />}
+          title="No active requests"
+          body="When a patient broadcasts a request within your radius, it appears here with item-by-item availability checkboxes."
+        />
       ) : (
         <ul className="space-y-4">
           {data.requests.map((request) => (
-            <li
+            <RequestCard
               key={request.requestId}
-              className="rounded-2xl border border-border bg-surface p-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="text-sm text-ink-muted">
-                  <span className="font-semibold text-ink">
-                    {request.distanceKm} km
-                  </span>{" "}
-                  away · pickup by{" "}
-                  <span className="font-semibold text-ink">
-                    {formatPickupTime(request.pickupBy)}
-                  </span>
-                </div>
-                {request.responseStatus === "sent" ? (
-                  <StatusBadge status="sent" kind="response" />
-                ) : null}
-              </div>
-
-              <ul className="mt-4 space-y-2">
-                {request.items.map((item) => {
-                  const key = `${request.requestId}:${item.medicineId}`;
-                  const available = toggles[key] ?? false;
-                  const alreadyAnswered =
-                    request.responseStatus === "sent" &&
-                    request.itemsAvailable.find(
-                      (a) => a.medicineId === item.medicineId
-                    )?.available;
-                  const defaultValue =
-                    request.responseStatus === "sent" ? alreadyAnswered : false;
-
-                  return (
-                    <li
-                      key={item.medicineId}
-                      className="flex items-center justify-between gap-3 rounded-lg bg-surface-muted px-3 py-2.5"
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-ink">
-                          {item.name}
-                        </p>
-                        <p className="text-xs text-ink-muted">
-                          Requested × {item.quantity}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={request.responseStatus === "sent" ? defaultValue : available}
-                        onClick={() => toggleItem(request.requestId, item.medicineId)}
-                        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                          (request.responseStatus === "sent"
-                            ? defaultValue
-                            : available)
-                            ? "bg-success"
-                            : "bg-border"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform ${
-                            (request.responseStatus === "sent"
-                              ? defaultValue
-                              : available)
-                              ? "translate-x-5"
-                              : "translate-x-0.5"
-                          }`}
-                        />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <div className="mt-4 flex justify-end">
-                <button
-                  type="button"
-                  disabled={submitting !== null}
-                  onClick={() => submitResponse(request)}
-                  className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {submitting === request.requestId
-                    ? "Sending…"
-                    : request.responseStatus === "sent"
-                      ? "Update response"
-                      : "Check availability"}
-                </button>
-              </div>
-            </li>
+              request={request}
+              toggles={toggles}
+              onToggle={toggleItem}
+              onSubmit={submitResponse}
+              submitting={submitting}
+            />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function RequestCard({
+  request,
+  toggles,
+  onToggle,
+  onSubmit,
+  submitting,
+}: {
+  request: IncomingRequest;
+  toggles: Record<string, boolean>;
+  onToggle: (requestId: string, medicineId: string) => void;
+  onSubmit: (request: IncomingRequest) => Promise<void>;
+  submitting: string | null;
+}) {
+  const countdown = usePickupCountdown(request.pickupBy);
+  const urgent = !countdown.past && countdown.label.startsWith("1") === false && parseInt(countdown.label) < 30;
+  const answeredCount = request.items.filter((item) => {
+    const key = `${request.requestId}:${item.medicineId}`;
+    if (request.responseStatus === "sent") {
+      return (
+        request.itemsAvailable.find((a) => a.medicineId === item.medicineId)
+          ?.available ?? false
+      );
+    }
+    return toggles[key] ?? false;
+  }).length;
+
+  return (
+    <li className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/40 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+            <StoreIcon className="h-3.5 w-3.5" />
+            {request.distanceKm.toFixed(1)} km away
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            pickup by{" "}
+            <span className="font-semibold text-ink">
+              {formatPickupTime(request.pickupBy)}
+            </span>
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          {request.responseStatus === "sent" ? (
+            <StatusBadge status="sent" kind="response" />
+          ) : (
+            <StatusBadge status="pending" kind="response" />
+          )}
+          <span
+            className={`font-mono rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              countdown.past
+                ? "bg-ink-muted/10 text-ink-muted"
+                : urgent
+                  ? "bg-accent/15 text-accent"
+                  : "bg-primary/10 text-primary"
+            }`}
+          >
+            {countdown.past ? "Past pickup" : countdown.label}
+          </span>
+        </div>
+      </div>
+
+      <ul className="divide-y divide-border">
+        {request.items.map((item) => {
+          const key = `${request.requestId}:${item.medicineId}`;
+          const available = toggles[key] ?? false;
+          const alreadyAnswered =
+            request.responseStatus === "sent" &&
+            request.itemsAvailable.find(
+              (a) => a.medicineId === item.medicineId
+            )?.available;
+          const effective =
+            request.responseStatus === "sent" ? alreadyAnswered : available;
+          const readOnly = request.responseStatus === "sent";
+
+          return (
+            <li
+              key={item.medicineId}
+              className="flex items-center justify-between gap-3 px-5 py-3"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-ink">
+                  {item.name}
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Requested × {item.quantity}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={effective}
+                disabled={readOnly}
+                onClick={() => onToggle(request.requestId, item.medicineId)}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  readOnly ? "cursor-default opacity-90" : ""
+                } ${effective ? "bg-success" : "bg-border"}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform ${
+                    effective ? "translate-x-5" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="flex items-center justify-between gap-3 border-t border-border bg-surface-muted/30 px-5 py-3">
+        <p className="text-xs text-ink-muted">
+          {answeredCount} of {request.items.length} marked available
+        </p>
+        <button
+          type="button"
+          disabled={submitting !== null || request.responseStatus === "sent"}
+          onClick={() => onSubmit(request)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground shadow-sm transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitting === request.requestId
+            ? "Sending…"
+            : request.responseStatus === "sent"
+              ? "Response sent"
+              : "Check availability"}
+        </button>
+      </div>
+    </li>
   );
 }

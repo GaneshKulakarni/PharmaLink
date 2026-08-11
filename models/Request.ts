@@ -9,6 +9,17 @@ export interface IRequestItem {
   quantity: number;
 }
 
+export interface IRequestEscalation {
+  /** When the request's broadcast radius was auto-expanded (PRD §4.3). */
+  expandedAt?: Date;
+  expandedToKm?: number;
+  /** When a "split across N stores" hint was generated for the patient. */
+  combinedHintAt?: Date;
+  combinedHint?: {
+    pharmacyIds: Types.ObjectId[];
+  };
+}
+
 export interface IRequest {
   patientId: Types.ObjectId; // ref users
   items: IRequestItem[];
@@ -21,6 +32,7 @@ export interface IRequest {
     status: RequestStatus;
     prescriptionUrls: string[];
     expiresAt: Date; // broadcast deadline — stale requests expire here
+    escalation?: IRequestEscalation;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -74,6 +86,14 @@ const requestSchema = new Schema<IRequest>(
     },
     prescriptionUrls: { type: [String], default: [] },
     expiresAt: { type: Date, required: true, index: true },
+    escalation: {
+      expandedAt: { type: Date },
+      expandedToKm: { type: Number },
+      combinedHintAt: { type: Date },
+      combinedHint: {
+        pharmacyIds: [{ type: Schema.Types.ObjectId, ref: "Pharmacy" }],
+      },
+    },
   },
   { timestamps: true }
 );

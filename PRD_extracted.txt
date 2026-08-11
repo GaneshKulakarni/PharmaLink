@@ -1,0 +1,1654 @@
+
+                          PharmaLink
+
+                                    Verified Local Pharmacy Availability & Reservation Platform
+
+                            Product Requirements Document � B.Tech Major Project � Version 1.0
+
+PharmaLink -- Verified Local Pharmacy Availability &
+Reservation Network
+
+Version: 1.0
+Prepared for: Major Project (B.Tech Final Year)
+Document role: Complete Product + Engineering Specification
+Primary stack: Next.js 14 (App Router) � TypeScript � MongoDB Atlas � NextAuth.js � Tailwind CSS � GSAP �
+shadcn/ui
+
+    Naming note: The final product name is PharmaLink. The app name is defined in exactly one place --
+    lib/constants.ts -- and downstream components reference that constant instead of hardcoded names.
+
+1. Executive Summary
+
+PharmaLink is a verified local pharmacy availability and reservation platform designed to solve a specific
+problem: a patient or caregiver should not have to physically visit multiple pharmacies, make repeated phone
+calls, or wait in long queues just to discover that one required medicine is unavailable.
+The core experience is:
+Enter medicine list  select search radius and pickup deadline  broadcast request to nearby verified
+pharmacies  pharmacies confirm item-by-item availability  intelligently rank matches  user selects a
+pharmacy  pharmacy reserves the confirmed medicines  user receives a pickup code  user collects the
+medicines.
+PharmaLink is not primarily a medicine-delivery application. The MVP is a reserve-and-pickup coordination
+system.
+The project's differentiating pillars are:
+1. Verified pharmacy network
+2. Multi-item availability broadcast
+3. Time-bound stock confirmation
+4. Reservation locking
+5. Smart pharmacy matching
+6. Pharmacy reliability scoring
+7. Prescription-aware workflow
+8. Pickup verification
+9. Low-engagement pharmacy notification fallback
+10. Admin-controlled verification for the college-project MVP
+
+2. Problem Statement
+
+People who need several medicines from local pharmacies currently face high-friction options:
+1. Visit multiple stores until every required medicine is found.
+2. Call pharmacies one by one and wait for answers.
+
+PharmaLink -- Product Requirements Document  Page 1
+3. Use online medicine platforms that may not cover independent local pharmacies.
+4. Reach a pharmacy after work and wait in a queue, only to discover that one medicine is missing.
+The problem is especially relevant to:
+
+  � Daily-wage workers who may work approximately 7 AM�6 PM.
+  � Rural and semi-urban users with fewer digitized pharmacies.
+  � Caregivers collecting medicines for family members.
+  � Users who need multiple medicines at once.
+  � Users who cannot spend time making repeated calls or visiting stores.
+PharmaLink converts sequential search into parallel search:
+
+    Instead of asking pharmacies one at a time, ask multiple nearby verified pharmacies simultaneously and
+    reserve the best confirmed option.
+
+3. Product Positioning
+
+PharmaLink should not be presented as:
+    "Another medicine ordering application."
+
+The stronger positioning is:
+    "Before I travel to a pharmacy, can I know whether they have all the medicines I need and reserve them
+    for me?"
+
+The product is therefore a:
+    Verified Local Pharmacy Availability & Reservation Network
+
+It is a stock-locator and reservation coordination platform, not a clinical advisor and not a substitute for a
+pharmacist.
+
+4. Product Goals
+
+4.1 MVP Goals
+
+  � Patient can create a multi-medicine request.
+  � Patient can specify quantity for every medicine.
+  � Patient can select a search radius such as 1 km, 2 km, 5 km.
+  � Patient can specify a pickup deadline.
+  � Request is broadcast only to verified pharmacies within the selected area.
+  � Pharmacy can respond item-by-item:
+  � Available
+  � Partially available
+  � Not available
+  � Pharmacy response records when availability was confirmed.
+  � Patient sees ranked pharmacies using:
+  � Fulfillment percentage
+  � Distance
+  � Reliability
+  � Response time
+
+PharmaLink -- Product Requirements Document  Page 2
+  � Reservation confidence
+  � Price, if price data is available
+  � User can select one pharmacy.
+  � Confirmation creates a reservation lock for the selected quantity.
+  � Other pharmacy responses are automatically released.
+  � Pharmacy receives a clear "Confirmed -- Pack for Pickup" notification.
+  � Patient receives a pickup code.
+  � Pharmacy verifies the code and marks the order fulfilled.
+  � Prescription-required medicines trigger an upload gate.
+  � Pharmacy verification uses document submission + automated checks + manual/admin approval in the
+
+    MVP.
+  � Low-engagement pharmacy owners can receive an SMS fallback.
+  � Stale requests and reservations automatically expire.
+
+4.2 Product Success Metrics
+
+For a pilot/demo, track:
+  � Average pharmacy response time
+  � Percentage of requests receiving at least one response
+  � Percentage of requests with 100% fulfillment
+  � Reservation fulfillment rate
+  � False-confirmation/mismatch rate
+  � Pharmacy response rate
+  � Pharmacy no-response rate
+  � Average distance travelled after confirmation
+  � Average number of stores the user needs to visit
+  � User request completion rate
+
+5. Non-Goals / Out of Scope for MVP
+
+  � Home medicine delivery.
+  � Online payment processing.
+  � Automatic legal certification of pharmacy documents.
+  � Automatic government verification where no suitable public/API mechanism exists.
+  � Doctor consultation.
+  � E-prescription generation.
+  � AI diagnosis.
+  � AI dosage recommendations.
+  � AI-generated medicine substitutions.
+  � Automatic dispensing decisions.
+  � Full national-scale e-pharmacy regulatory/compliance infrastructure.
+  � Automatic determination that a submitted document is legally genuine.
+
+PharmaLink -- Product Requirements Document                                                           Page 3
+Important: The MVP's verification system is a trust and onboarding workflow. It does not claim to provide
+legal certification.
+
+6. Personas
+
+Persona                                      Context                        Core Need
+Patient/Caregiver
+Daily-Wage Worker                            Needs 3�5 medicines and wants  Find one reliable pharmacy with
+                                             one efficient trip             maximum/complete fulfillment
+Rural/Semi-urban User
+Pharmacy Owner                               Works long hours and may only be Request during a break and collect
+Pharmacy Staff/Pharmacist
+                                             free after work                prepared medicines on the way
+Admin/Verifier
+                                                                            home
+
+                                             Fewer pharmacies and lower     Find nearby verified pharmacies
+                                             digital adoption               without calling every store
+
+                                             Busy at the counter, may not use Respond with minimal effort and
+
+                                             apps continuously              gain additional customers
+
+                                             Responsible for checking       Confirm stock and prepare
+                                             availability and prescription  legitimate reservations
+                                             requirements
+
+                                             Reviews participating pharmacies Maintain a trustworthy pharmacy
+                                                                                                    network
+
+7. Pharmacy Verification & Trust Model
+
+This is a core feature, not an optional enhancement.
+A certificate upload alone is not sufficient because a person could potentially register using another person's
+pharmacy/license/pharmacist documents.
+PharmaLink therefore separates:
+
+  � Pharmacy establishment/license verification
+  � Registered pharmacist verification
+  � Account-holder identity
+  � Physical store verification
+  � Admin approval
+
+7.1 Verification Principle
+
+The system should not ask:
+    "Can AI prove this document is genuine?"
+
+Instead ask:
+    "Can we collect enough independent evidence to approve this pharmacy responsibly?"
+
+7.2 Registration Requirements
+
+A pharmacy applicant should provide, as applicable:
+  � Owner/account-holder name
+  � Mobile number + OTP
+  � Email
+
+PharmaLink -- Product Requirements Document                                                                  Page 4
+� Pharmacy/store name
+� Complete address
+� GPS/store location
+� Drug/retail license details
+� License document
+� Registered pharmacist name
+� Pharmacist registration number
+� Pharmacist registration document
+� Store photograph/signboard
+� Relevant business/tax information where appropriate
+
+7.3 Verification Pipeline -- MVP
+
+Option B: Manual/Admin Verification with Automated Assistance
+
+Pharmacy Owner
+
+  
+
+Create Pharmacy Account
+
+  
+
+Upload Required Documents
+
+  
+
+OCR / Document Information Extraction
+
+  
+
+Automated Consistency Checks
+
+  
+
+Admin Verification Queue
+
+  
+
+Admin checks submitted information against
+
+available authoritative/state-level records
+
+and supporting evidence
+
+  
+
+
+
+                
+
+                
+
+APPROVED NEEDS INFO REJECTED
+
+
+
+
+
+Pharmacy becomes eligible
+
+to receive medicine requests
+
+Automated checks can include:
+
+  � Document readable?
+
+  � License number extracted?
+  � License expiry detected?
+  � Pharmacy name matches submitted name?
+  � Address reasonably matches?
+  � Pharmacist name/registration details present?
+  � Account-holder name mismatch detected?
+  � Store photograph submitted?
+  � Duplicate license number already registered?
+Automated checks assist the admin. They do not declare a document legally genuine.
+
+7.4 Handling "Someone Else's Certificate"
+
+A mismatch is not automatically treated as fraud.
+
+PharmaLink -- Product Requirements Document                                         Page 5
+Example:
+
+   Drug License:
+   Sri Sai Medicals
+
+   Registered Pharmacist:
+   Suresh Kumar
+
+   Account Holder:
+   Ramesh Kumar
+
+   System:
+    Identity / role mismatch
+
+The correct response is:
+
+    Additional verification required
+
+not:
+
+    "This is definitely fraudulent."
+
+The admin can request appropriate supporting information about the owner, authorized representative,
+pharmacist, or business relationship before approval.
+
+7.5 Verification Levels
+
+Level    Status                    Capabilities
+Level 1  Registered
+                                   Account only; cannot accept
+Level 2  Documents Submitted       requests
+
+Level 3  Authority/Record Checked  Under review; cannot accept
+                                   requests
+Level 4  Fully Verified
+                                   Limited/conditional status as
+Level 5  Expired/Suspended         defined by admin
+
+                                   Can receive and accept
+                                   reservations
+
+                                   Cannot accept new reservations
+
+ 7.6 Verification Badges                                                                              Page 6
+
+  Instead of showing only "Verified", show what was checked:
+
+     Sri Sai Medicals
+
+        Pharmacy License Verified
+        Pharmacist Verified
+        Store Location Verified
+        Phone Verified
+        Owner/Authorized Representative Pending
+
+  This avoids creating a misleading "100% legally certified" impression.
+
+ 7.7 Physical Store Verification
+
+  The applicant can submit:
+    � Store-front/signboard photo
+    � Store interior photo
+    � Registered address
+    � GPS coordinates
+
+  The system compares submitted information and flags inconsistencies for admin review.
+
+PharmaLink -- Product Requirements Document
+7.8 Re-verification
+
+Verification is not permanent.
+
+The system should support:
+
+      Verified
+        
+
+      Expiring Soon
+        
+
+      Expired / Suspended
+
+Expired or suspended pharmacies cannot accept new reservations until the verification state is restored.
+
+8. Core Patient Flow
+
+8.1 Create Request
+
+1. Sign in using phone + OTP.
+
+2. Enter/search medicines.
+
+3. Select quantity.
+
+4. System maps input to canonical medicine records.
+
+5. If a medicine requires a prescription under the project's medicine master classification, request prescription
+upload.
+
+6. Select search radius.
+
+7. Select pickup deadline.
+
+8. Show nearby verified pharmacies that are eligible and open within the relevant period.
+
+9. Submit request.
+
+10. Status becomes broadcasting.
+
+8.2 Live Matching
+
+Patient sees:
+
+   Searching verified pharmacies...
+
+    Pharmacy A responded
+    Pharmacy B responded
+
+      Pharmacy C
+      Pharmacy D
+
+Each pharmacy response shows item-level status.
+
+8.3 Confirmation
+
+Once the patient chooses a pharmacy:
+
+   Patient selects Pharmacy B
+            
+
+   Reservation lock
+            
+
+   Pharmacy B accepts reservation
+            
+
+   Other responses released
+            
+
+   Pickup code generated
+            
+
+   Pharmacy packs medicine
+
+Critical rule:
+
+    Confirmed = Reserved
+
+PharmaLink -- Product Requirements Document  Page 7
+A pharmacy should not be allowed to show "confirmed" to the patient while treating the stock as freely
+available to another customer.
+
+9. Pharmacy Flow
+
+9.1 Registration
+
+1. Create account.
+2. Submit pharmacy information.
+3. Upload verification documents.
+4. Complete admin verification.
+5. Only approved pharmacies become eligible for requests.
+
+9.2 Incoming Request
+
+Pharmacy receives:
+
+   New Medicine Request
+
+   Distance: 1.4 km
+   Pickup by: 7:00 PM
+
+   Medicine A -- 2
+   Medicine B -- 1
+   Medicine C -- 3
+
+   [Check Availability]
+
+9.3 Inventory Assistance
+
+The pharmacy may maintain a saved inventory list.
+The system can pre-check likely availability, but the pharmacy must be able to override it because inventory
+may have changed.
+
+9.4 Response
+
+Pharmacy responds:
+  � All available
+  � Partial availability
+  � None available
+
+For each item:
+
+    Available
+    Partial
+    Not Available
+
+The response records:
+    availabilityConfirmedAt
+
+9.5 Confirmation
+
+When selected:
+
+      Reservation Confirmed
+
+   Please pack:
+   Medicine A � 2
+   Medicine B � 1
+   Medicine C � 3
+
+PharmaLink -- Product Requirements Document  Page 8
+     Pickup Code: 4821                                                                Page 9
+     Pickup by: 7:00 PM
+
+ 10. Availability and Reservation Model
+
+  This is one of the most important technical areas.
+
+ 10.1 Availability is Time-Bound
+
+  Never show:
+      "Medicine Available"
+
+  without a timestamp.
+  Show:
+
+      Availability confirmed at 4:32 PM
+  Optionally:
+
+      Valid/considered fresh until 5:02 PM.
+  After that:
+
+       Availability may have changed.
+
+ 10.2 Reservation Lock
+
+  When a patient confirms:
+
+     Medicine:
+     XYZ
+     Quantity:
+     2
+     Status:
+     RESERVED
+     Reserved for:
+     Patient/Order ID
+     Expires:
+     6:45 PM
+
+  The reservation is released when:
+    � User collects the medicine.
+    � User cancels.
+    � Pickup deadline + grace period expires.
+    � Pharmacy cancels with an appropriate reason.
+    � Admin resolves a conflict.
+
+ 10.3 Concurrency
+
+  If two users attempt to reserve the same scarce stock:
+    � Use atomic/transactional reservation logic where practical.
+    � Use version/optimistic locking on response/inventory documents.
+    � Second request receives a clear failure and is offered the next best pharmacy.
+
+ 11. Smart Pharmacy Matching
+
+  The system should not simply sort by distance.
+
+PharmaLink -- Product Requirements Document
+Recommended ranking factors:
+
+   Match Score =
+     Fulfillment
+     + Distance
+     + Reliability
+     + Response Speed
+     + Reservation Confidence
+     + Price (if available)
+
+Example:
+
+Pharmacy  Fulfillment                        Distance                     Reliability  Recommendation
+A         75%                                1.0 km                       98%          Lower
+B         100%                               2.5 km                       96%
+C         100%                               4.0 km                       91%            Best Match
+                                                                                       Alternative
+
+The exact weights should be configurable rather than hardcoded.
+
+12. Pharmacy Reliability Score
+
+Reliability is required because false confirmations can destroy user trust.
+Track:
+
+  � Confirmation accuracy
+  � Reservation fulfillment rate
+  � Average response time
+  � Number of fulfilled reservations
+  � Mismatch reports
+  � Cancellation rate
+  � No-response rate separately
+Example:
+
+   Sri Sai Medicals
+
+      4.8 / 5
+   Confirmation accuracy: 98%
+   Average response: 2 min
+   Reservations fulfilled: 96%
+   Last stock confirmation: 5 min ago
+   Verification:
+
+Important rule
+
+A pharmacy that does not respond should not be penalized as if it falsely confirmed stock.
+Silence  false promise.
+
+13. Edge Cases and Failure Handling
+
+#                                            Edge Case                    Resolution
+
+1                                            Multiple pharmacies confirm  Rank and let patient choose;
+
+                                             everything                   release others immediately
+
+2                                            No pharmacy has the complete list Offer best partial options and
+
+                                                                          optionally combined-store
+
+                                                                          planning
+
+PharmaLink -- Product Requirements Document                                                                    Page 10
+#                                            Edge Case                       Resolution
+
+3                                            Pharmacy says available but stock Record mismatch, reduce
+
+                                             is missing at pickup            reliability, allow patient report
+
+4                                            Two users reserve scarce stock  Atomic/optimistic locking; second
+
+                                             simultaneously                  user gets next-best option
+
+5                                            Prescription medicine without   Block broadcast until required
+
+                                             required prescription           upload is completed
+
+6                                            Pharmacy ignores app            SMS fallback with simple reply
+
+                                                                             flow
+
+7                                            Pharmacy remains pending until Mark no_response; do not reduce
+
+                                             deadline                        reliability
+
+8                                            GPS denied                      Pincode/locality fallback +
+
+                                                                             geocoding
+
+9                                            Pharmacy closes before deadline Exclude based on operating hours
+
+10                                           Duplicate medicine names        Canonical medicine master +
+
+                                                                             brand/generic aliases
+
+11                                           Patient confirms but never arrives Grace-period expiry; release
+
+                                                                             reservation; track no-show
+
+12                                           Spam/fake requests              OTP + rate limits + active-request
+
+                                                                             limits
+
+13                                           License/account-holder mismatch Flag
+
+                                                                             additional_verification_required;
+
+                                                                             admin review
+
+14                                           Uploaded document unreadable Request re-upload; do not approve
+
+15                                           License expired                 Pharmacy cannot receive new
+
+                                                                             reservations
+
+16                                           Pharmacy confirms but fails to  Treat as a trust failure; flag
+
+                                             reserve                         mismatch and notify user
+
+17                                           No verified pharmacies nearby   Expand radius gradually and
+
+                                                                             clearly show increased distance
+
+18                                           All nearby pharmacies are       Expire request and offer a future
+
+                                             unresponsive                    availability watch
+
+ 14. Auto-Escalation                                                                                            Page 11
+
+  Use time-decay logic.
+
+  Example:
+
+     Request created
+          
+
+     Broadcast within 2 km
+          
+
+     No responses at 50% window
+          
+
+     Expand to 3 km
+          
+
+     Re-broadcast
+          
+
+     Still no full match
+
+PharmaLink -- Product Requirements Document
+        
+   Show partial options / larger radius
+
+        
+   Deadline expires
+
+The system must clearly tell the user whenever the search radius changes.
+Do not silently expand from 2 km to 10 km.
+
+15. Prescription and Medical Safety Guardrails
+
+PharmaLink is a stock locator and reservation platform, not a clinical advisor.
+
+Rules
+
+  � Prescription-required items trigger the application's prescription upload gate.
+  � Pharmacist remains responsible for dispensing decisions.
+  � Never let AI recommend dosage.
+  � Never let AI diagnose conditions.
+  � Never let AI freely substitute medicines.
+  � Any future equivalence feature should rely on a verified medicine database and exact
+
+    brand/generic/strength relationships rather than free-text AI.
+  � The app should not claim that its upload gate itself constitutes legal regulatory compliance.
+The exact medicine classification and regulatory requirements should be validated against current Indian/state
+requirements before real-world deployment.
+
+16. Privacy and Security
+
+Potentially sensitive data includes:
+  � Name
+  � Phone number
+  � Location
+  � Medicine request history
+  � Prescription images
+  � Purchase/reservation history
+
+Minimum security requirements:
+  � Role-based access control.
+  � Private prescription storage.
+  � Signed URLs for temporary access.
+  � Do not expose prescription files publicly.
+  � Do not expose user data to unrelated pharmacies.
+  � Do not expose phone numbers unnecessarily.
+  � Log admin verification actions.
+  � Use server-side authorization for every sensitive API.
+  � Rate-limit OTP, request creation and pharmacy responses.
+  � Delete/expire sensitive files according to a defined retention policy.
+  � Store only data necessary for the product.
+
+PharmaLink -- Product Requirements Document  Page 12
+17. System Architecture
+
+ 
+
+ Patient Web App   Pharmacy Web App 
+
+ Next.js App Router   Same app, role-based 
+
+ 
+
+ HTTPS / Realtime         
+
+
+
+          
+
+  
+
+   Next.js Application Server 
+
+   Route Handlers       
+
+   Server Actions       
+
+   NextAuth / RBAC        
+
+  
+
+            
+
+
+
+                    
+
+MongoDB Atlas Realtime Layer Background Jobs
+
+Mongoose      Pusher/Socket.io Expiry / scoring
+
+
+
+ Users
+
+ Pharmacies
+
+ Pharmacy Verification
+
+ Medicines
+
+ Requests
+
+ Responses
+
+ Reservations/Orders
+
+ Notifications
+
+ Audit Logs
+
+   External:
+   - Maps/Geocoding
+   - SMS/WhatsApp provider
+   - Web Push
+   - Private object storage for prescriptions
+
+For Vercel-style deployment, a managed realtime service such as Pusher/Ably is pragmatic because persistent
+WebSocket infrastructure should not be assumed from ordinary serverless API routes.
+
+18. Database Schema
+
+users
+
+   {
+     _id: ObjectId,
+     role: "patient" | "pharmacy" | "admin",
+     name: string,
+     phone: string,
+     phoneVerifiedAt?: Date,
+     email?: string,
+     createdAt: Date
+
+   }
+
+pharmacies
+
+   {
+     _id: ObjectId,
+     userId: ObjectId,
+     storeName: string,
+     address: string,
+
+     location: {
+       type: "Point",
+       coordinates: [lng, lat]
+
+     },
+
+     operatingHours: {
+       open: "09:00",
+       close: "21:00"
+
+     },
+
+PharmaLink -- Product Requirements Document      Page 13
+       inventory: [                                               Page 14
+         {
+           medicineId: ObjectId,
+           quantity?: number,
+           inStock: boolean,
+           lastUpdated: Date
+         }
+
+       ],
+
+       verification: {
+         status:
+           "registered" |
+           "documents_submitted" |
+           "needs_more_information" |
+           "verified" |
+           "expired" |
+           "suspended" |
+           "rejected",
+
+         drugLicenseNumber?: string,
+         drugLicenseDocumentUrl?: string,
+         drugLicenseExpiry?: Date,
+
+         pharmacistName?: string,
+         pharmacistRegistrationNumber?: string,
+         pharmacistDocumentUrl?: string,
+
+         storePhotoUrls?: string[],
+         accountIdentityStatus?:
+
+           "pending" | "verified" | "mismatch" | "needs_review",
+
+         adminNotes?: string,
+         reviewedBy?: ObjectId,
+         reviewedAt?: Date
+       },
+
+       reliabilityScore: number,
+       totalOrders: number,
+       confirmationAccuracy: number,
+       averageResponseSeconds: number,
+
+       createdAt: Date
+     }
+
+ medicines
+
+     {
+       _id: ObjectId,
+       genericName: string,
+       brandNames: string[],
+       requiresRx: boolean,
+       scheduleClass?: "H" | "H1" | "X" | "OTC",
+       strength: string
+
+     }
+
+ requests
+
+     {
+       _id: ObjectId,
+       patientId: ObjectId,
+
+       items: [
+         {
+           medicineId: ObjectId,
+           name: string,
+           quantity: number
+         }
+
+       ],
+
+       radiusKm: number,
+       pickupBy: Date,
+
+       location: {
+
+PharmaLink -- Product Requirements Document
+         type: "Point",                      Page 15
+         coordinates: [lng, lat]
+       },
+
+       status:
+         "broadcasting" |
+         "matched" |
+         "confirmed" |
+         "fulfilled" |
+         "expired" |
+         "cancelled",
+
+       prescriptionUrls: string[],
+
+       createdAt: Date,
+       expiresAt: Date
+     }
+
+ responses
+
+     {
+       _id: ObjectId,
+       requestId: ObjectId,
+       pharmacyId: ObjectId,
+
+       itemsAvailable: [
+         {
+           medicineId: ObjectId,
+           requestedQuantity: number,
+           availableQuantity?: number,
+           available: boolean
+         }
+
+       ],
+
+       fulfillmentPercent: number,
+
+       availabilityConfirmedAt: Date,
+
+       status:
+         "pending" |
+         "sent" |
+         "confirmed" |
+         "released" |
+         "expired",
+
+       version: number,
+       respondedAt: Date
+     }
+
+ orders
+
+     {
+       _id: ObjectId,
+       requestId: ObjectId,
+       pharmacyId: ObjectId,
+       patientId: ObjectId,
+
+       reservedItems: [
+         {
+           medicineId: ObjectId,
+           quantity: number
+         }
+
+       ],
+
+       pickupCode: string,
+
+       status:
+         "awaiting_pickup" |
+         "fulfilled" |
+         "no_show" |
+         "cancelled" |
+         "mismatched",
+
+PharmaLink -- Product Requirements Document
+ reservationExpiresAt: Date,
+ createdAt: Date,
+ fulfilledAt?: Date
+}
+
+verificationAudits
+
+   {
+     _id: ObjectId,
+     pharmacyId: ObjectId,
+     adminId: ObjectId,
+
+     action:
+       "submitted" |
+       "requested_more_info" |
+       "approved" |
+       "rejected" |
+       "suspended" |
+       "reverified",
+
+     notes?: string,
+     createdAt: Date
+   }
+
+Required indexes
+
+  � pharmacies.location  2dsphere
+
+  � requests.location  2dsphere
+
+  � responses.requestId + pharmacyId  unique compound index
+
+  � medicines.brandNames  text/search index
+
+  � pharmacies.verification.status
+
+  � pharmacies.verification.drugLicenseNumber  indexed
+
+  � orders.status + reservationExpiresAt
+
+19. API Route Structure
+
+app/api/
+
+ auth/[...nextauth]/route.ts
+
+ medicines/
+  search/route.ts
+
+ requests/
+  route.ts
+  [id]/
+  route.ts
+  confirm/route.ts
+  cancel/route.ts
+
+ pharmacy/
+  register/route.ts
+  inventory/route.ts
+  responses/[requestId]/route.ts
+  orders/[orderId]/
+  fulfill/route.ts
+
+ pharmacy-verification/
+  documents/route.ts
+  status/route.ts
+
+ admin/
+
+  pharmacies/
+
+  route.ts
+
+  [id]/
+
+           approve/route.ts
+
+PharmaLink -- Product Requirements Document                  Page 16
+   reject/route.ts
+
+   request-info/route.ts
+
+ notifications/
+  subscribe/route.ts
+
+ geocode/
+  route.ts
+
+ cron/
+    expire-requests/route.ts
+    expire-reservations/route.ts
+    update-reliability/route.ts
+
+20. Realtime Events
+
+Channel                   Event                Payload              Consumer
+                                               Pharmacy response    Patient
+request:{requestId}       response:new         Selected pharmacy    Patient + pharmacies
+                                               Released response    Pharmacy
+request:{requestId}       response:confirmed   Request summary      Pharmacy
+                                               Reservation details  Patient + pharmacy
+request:{requestId}       response:released    Pickup confirmation  Patient
+                                               Verification state   Pharmacy/Admin
+pharmacy:{pharmacyId} request:incoming
+
+order:{orderId}           order:reserved
+
+order:{orderId}           order:fulfilled
+
+verification:{pharmacyId verification:updated
+}
+
+21. Notifications
+
+Priority order:
+1. Web Push
+2. SMS fallback
+3. In-app notification center
+Pharmacy SMS fallback can use a simple response model:
+
+   New PharmaLink request:
+   4 medicines
+   Pickup before 7 PM
+
+   Reply:
+   1 = All available
+   2 = Partial
+   3 = None
+
+A future implementation can support richer item-level replies, but the MVP should keep the SMS interaction
+simple.
+
+22. Google Maps / Location
+
+Use:
+  � Places Autocomplete for address entry.
+  � Server-side geocoding.
+  � MongoDB $geoNear for nearby-pharmacy search.
+  � Google Maps directions/deep link after confirmation.
+
+PharmaLink -- Product Requirements Document                                               Page 17
+Do not call a paid distance API for every pharmacy ranking operation when MongoDB's geospatial query
+already provides distance.
+
+23. Authentication and Authorization
+
+  � Phone-first OTP authentication.
+  � NextAuth.js session.
+  � Roles:
+  � patient
+  � pharmacy
+  � admin
+  � Pharmacy account starts unverified.
+  � Middleware protects pharmacy/admin routes.
+  � Backend must re-check authorization; UI hiding alone is not security.
+A pharmacy cannot:
+  � Accept requests before verification.
+  � View unrelated patient requests.
+  � View another pharmacy's verification documents.
+  � Change verification status.
+Only authorized admins can approve/reject/suspend a pharmacy.
+
+24. Design System
+
+Retain the original calm clinical-but-warm visual direction.
+
+Palette
+
+   :root {
+     --color-primary: #1D6F5C;
+     --color-primary-foreground: #F5FAF8;
+     --color-accent: #E67E4D;
+     --color-accent-foreground: #2A1408;
+     --color-surface: #FFFFFF;
+     --color-surface-muted: #F3F6F5;
+     --color-ink: #14261F;
+     --color-ink-muted: #5B6B65;
+     --color-success: #2E8B57;
+     --color-warning: #C4841D;
+     --color-danger: #C0392B;
+     --color-border: #E1E7E4;
+
+   }
+
+Use CSS variables through Tailwind; avoid raw component-level colors.
+
+Motion
+
+  � Live response cards: subtle GSAP stagger.
+  � Countdown: visually communicate urgency.
+  � Respect prefers-reduced-motion.
+  � Avoid excessive animation in pharmacy/admin workflows.
+
+Component library
+
+Use shadcn/ui for:
+  � Button
+
+PharmaLink -- Product Requirements Document                                                           Page 18
+    � Dialog                                 Page 19
+    � Sheet
+    � Toast
+    � Command
+    � Form
+    � Tabs
+    � Badge
+    � Table
+
+ 25. Key Screens
+
+ Patient
+
+    � Landing page
+    � Login/OTP
+    � Dashboard
+    � New medicine request wizard
+    � Prescription upload
+    � Live matching screen
+    � Pharmacy comparison
+    � Pharmacy detail
+    � Confirmation/reservation
+    � Pickup code
+    � Order history
+    � Request status
+
+ Pharmacy
+
+    � Pharmacy registration
+    � Verification status
+    � Document upload
+    � Dashboard
+    � Incoming requests
+    � Availability checklist
+    � Inventory
+    � Active reservations
+    � Completed orders
+    � Reliability dashboard
+
+ Admin
+
+    � Verification queue
+    � Pharmacy detail
+    � Document review
+
+PharmaLink -- Product Requirements Document
+    � Verification history                    Page 20
+
+    � Approve / reject / request information
+
+    � Suspend / reverify
+
+    � Pharmacy reliability overview
+
+    � System request statistics
+
+ 26. Folder Structure
+
+     pharmalink/
+      app/
+       (auth)/
+        login/page.tsx
+        register/page.tsx
+       (patient)/
+        dashboard/page.tsx
+        request/
+         new/page.tsx
+         [id]/page.tsx
+        orders/page.tsx
+       (pharmacy)/
+        registration/page.tsx
+        verification/page.tsx
+        dashboard/page.tsx
+        inventory/page.tsx
+        orders/page.tsx
+       (admin)/
+        dashboard/page.tsx
+        verify-pharmacies/page.tsx
+       api/
+       globals.css
+       layout.tsx
+      components/
+       ui/
+       request/
+       pharmacy/
+       verification/
+       admin/
+       map/
+       shared/
+      lib/
+       db.ts
+       auth.ts
+       constants.ts
+       geospatial.ts
+       matching.ts
+       reservation.ts
+       verification.ts
+       reliability.ts
+       notifications/
+       socket.ts
+      models/
+       User.ts
+       Pharmacy.ts
+       Medicine.ts
+       Request.ts
+       Response.ts
+       Order.ts
+       VerificationAudit.ts
+      hooks/
+      types/
+      middleware.ts
+      tailwind.config.ts
+      next.config.ts
+
+ 27. Non-Functional Requirements
+
+PharmaLink -- Product Requirements Document
+Category                                     Requirement
+Performance
+                                             Live pharmacy responses should appear within
+Scalability                                  approximately 2 seconds under normal demo/pilot
+Reliability                                  conditions
+
+Security                                     Geospatial indexes and pagination required
+Authorization
+Accessibility                                Scheduled jobs expire stale requests and
+                                             reservations
+Privacy
+Auditability                                 Private prescription storage + signed access
+Consistency
+                                             Every sensitive API performs server-side role checks
+Observability
+                                             Keyboard-accessible request flow and text
+                                             alternatives for countdowns
+
+                                             Minimize collection and exposure of sensitive data
+
+                                             Pharmacy verification actions are logged
+
+                                             Reservation creation must protect against
+                                             simultaneous claims
+
+                                             Log request lifecycle, pharmacy response and
+                                             reservation failures without logging sensitive
+                                             prescription contents
+
+28. Build Roadmap
+
+Phase 1 -- Foundation
+
+  � Next.js project
+  � TypeScript
+  � Tailwind/shadcn
+  � MongoDB
+  � Authentication
+  � Roles
+  � Base design system
+
+Phase 2 -- Medicine + Patient Request
+
+  � Medicine master catalog
+  � Search/autocomplete
+  � Multi-item request
+  � Quantity
+  � Radius
+  � Pickup deadline
+  � Prescription upload gate
+
+Phase 3 -- Pharmacy Registration & Verification
+
+  � Pharmacy registration
+
+PharmaLink -- Product Requirements Document      Page 21
+    � Document upload                              Page 22
+    � OCR/extraction assistance
+    � Verification status
+    � Admin verification queue
+    � Manual approval/rejection/request-more-info
+    � Audit logs
+
+ Phase 4 -- Pharmacy Availability
+
+    � Pharmacy dashboard
+    � Inventory
+    � Incoming requests
+    � Item-level response
+    � Availability timestamp
+
+ Phase 5 -- Realtime Matching
+
+    � Pusher/Socket.io
+    � Live response cards
+    � Ranking algorithm
+    � Optimistic locking
+    � Radius escalation
+
+ Phase 6 -- Reservation
+
+    � Reservation lock
+    � Expiry
+    � Pickup code
+    � Pharmacy packing confirmation
+    � Fulfillment
+    � No-show handling
+
+ Phase 7 -- Notifications
+
+    � Push
+    � SMS fallback
+    � In-app notifications
+    � Reminder/expiry notifications
+
+ Phase 8 -- Reliability + Analytics
+
+    � Confirmation accuracy
+    � Response time
+    � Fulfillment rate
+    � Mismatch reports
+    � Pharmacy reliability score
+
+PharmaLink -- Product Requirements Document
+Phase 9 -- Maps + UX Polish
+
+  � Geocoding
+  � Maps
+  � Directions
+  � Empty/error states
+  � Responsive UI
+  � Accessibility
+  � Reduced motion
+
+Phase 10 -- Demo/Pilot
+
+For the college demonstration, seed or onboard 5�10 real/realistic pharmacies in one locality rather than
+attempting to demonstrate a nationwide network.
+Demonstrate:
+1. Patient creates request.
+2. Multiple pharmacies receive it.
+3. Pharmacies respond.
+4. Results update live.
+5. Best pharmacy is selected.
+6. Reservation locks.
+7. Other pharmacies are released.
+8. Pickup code is generated.
+9. Pharmacy fulfills the order.
+10. Reliability metric updates.
+11. Admin can verify/suspend a pharmacy.
+
+29. Major Failure Risks and Product Countermeasures
+
+Risk 1 -- Pharmacies do not see enough benefit
+
+Problem: Owner may already have customers and see the app as extra work.
+Countermeasure:
+
+  � One-tap availability response.
+  � SMS fallback.
+  � Additional customer acquisition.
+  � Reservation-ready customers.
+  � Pharmacy analytics in future versions.
+
+Risk 2 -- Chicken-and-egg marketplace problem
+
+Problem: Users need pharmacies and pharmacies need users.
+Countermeasure:
+
+  � Start in one locality.
+  � Onboard pharmacies first.
+
+PharmaLink -- Product Requirements Document                                                                Page 23
+    � Demonstrate with 5�10 pharmacies.                                   Page 24
+    � Expand geographically only after supply is reliable.
+
+ Risk 3 -- Inventory becomes stale
+
+  Problem: Database says available but stock has already sold.
+  Countermeasure:
+
+    � Timestamp availability.
+    � Freshness window.
+    � Reservation locking.
+    � Reliability tracking.
+
+ Risk 4 -- Too few nearby pharmacies
+
+  Problem: Rural user may have only 2�3 stores.
+  Countermeasure:
+
+    � Gradual radius expansion.
+    � Clearly show expanded distance.
+    � Do not silently expand search.
+
+ Risk 5 -- Pharmacy ignores requests
+
+  Countermeasure:
+    � Push + SMS.
+    � Automatic reminder.
+    � Automatic expiry.
+    � Do not penalize silent pharmacies as false-confirmation offenders.
+
+ Risk 6 -- Prescription complexity
+
+  Countermeasure:
+    � Prescription upload gate.
+    � Pharmacist decision.
+    � No clinical AI.
+
+ Risk 7 -- Privacy breach
+
+  Countermeasure:
+    � Private storage.
+    � Signed URLs.
+    � RBAC.
+    � Audit logs.
+    � Data minimization.
+
+ Risk 8 -- Users already use WhatsApp/phone calls
+
+  Countermeasure:
+
+PharmaLink -- Product Requirements Document
+PharmaLink must provide something a direct call cannot:
+    One request  multiple verified pharmacies  item-by-item confirmation  ranking  reservation  pickup
+    code.
+
+Risk 9 -- False confirmations destroy trust
+
+Countermeasure:
+  � Reservation = confirmed hold.
+  � Reliability score.
+  � Mismatch reporting.
+  � Last-confirmed timestamp.
+
+Risk 10 -- Verification fraud / document misuse
+
+Countermeasure:
+  � Do not rely on document upload alone.
+  � Verify pharmacy/license information.
+  � Verify pharmacist information.
+  � Check account/document inconsistencies.
+  � Verify store location.
+  � Admin review.
+  � Verification audit trail.
+  � Expiry/re-verification.
+
+30. MVP Prioritization
+
+Must Have
+
+  � OTP login
+  � Patient request
+  � Medicine master
+  � Radius search
+  � Pickup deadline
+  � Verified pharmacies only
+  � Pharmacy registration
+  � Admin verification
+  � Document upload
+  � Pharmacy availability response
+  � Realtime updates
+  � Ranking
+  � Reservation locking
+  � Pickup code
+  � Expiry
+  � Basic reliability tracking
+
+PharmaLink -- Product Requirements Document  Page 25
+Should Have
+
+  � SMS fallback
+  � Pharmacy inventory
+  � Prescription upload
+  � Store photo verification
+  � Maps/directions
+  � Admin audit logs
+  � Mismatch reporting
+
+Could Have
+
+  � Combined two-store fulfillment suggestions
+  � Advanced analytics
+  � Pharmacy subscription
+  � Family profiles
+  � Future inventory integrations
+
+Won't Have in MVP
+
+  � Home delivery
+  � Online payments
+  � AI diagnosis
+  � AI dosage advice
+  � AI substitution
+  � National-scale automated legal verification
+
+31. Final Product Definition
+
+PharmaLink succeeds when it reliably answers:
+    "Which verified nearby pharmacy has the medicines I need, can reserve them before I arrive, and can
+    have them ready when I get there?"
+
+The project should optimize for trust and time saved, not for the maximum number of features.
+The most important engineering priorities are:
+1. Trustworthy pharmacy verification
+2. Trustworthy availability
+3. Reservation consistency
+4. Fast pharmacy response
+5. Simple pharmacy UX
+6. Privacy/security
+7. Clear failure handling
+A basic CRUD medicine app is not sufficient.
+The strongest version of PharmaLink is a verified, real-time, multi-pharmacy matching and reservation
+network.
+
+PharmaLink -- Product Requirements Document                                                              Page 26
+32. Reviewer/Faculty Presentation Statement
+
+    PharmaLink is a real-time local pharmacy availability and reservation platform that enables users to
+    broadcast multi-medicine requirements to verified nearby pharmacies, receive item-level availability
+    confirmations, intelligently select the best pharmacy, reserve the required medicines, and collect them
+    using a pickup verification mechanism. The system reduces unnecessary pharmacy visits, waiting time,
+    repeated phone calls, and uncertainty about medicine availability while keeping pharmacy verification,
+    prescription handling, privacy, and pharmacist responsibility as explicit system constraints.
+
+33. Important Real-World Disclaimer
+
+This PRD is an engineering/product specification for a B.Tech major-project prototype.
+Before real-world deployment in India, the project would require review of current applicable requirements
+relating to:
+
+  � Drug licensing
+  � Pharmacy registration
+  � Prescription medicine dispensing
+  � Data protection/privacy
+  � Storage and handling of prescriptions
+  � SMS/WhatsApp communications
+  � Applicable state-level pharmacy/drug-control processes
+The application's verification badges should therefore be presented as platform verification statuses, not as
+government certification.
+
+PharmaLink -- Product Requirements Document  Page 27
+

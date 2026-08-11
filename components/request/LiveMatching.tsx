@@ -1,373 +1,541 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import type { RequestStatus } from "@/models/Request";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Skeleton, SkeletonCard } from "@/components/shared/Skeleton";
+import {
+  BroadcastIcon,
+  CheckSealIcon,
+  ClockIcon,
+  PinIcon,
+  SparkIcon,
+  StoreIcon,
+} from "@/components/icons";
 
-interface RequestDetailResponse {
-  id: string;
-  pharmacyId: string;
-  pharmacyName: string;
-  address: string;
-  distanceKm: number;
-  reliabilityScore: number;
-  itemsAvailable: { medicineId: string; available: boolean }[];
-  fulfillmentPercent: number;
-  status: string;
-  respondedAt: string | null;
-  matchScore: number;
+interface LiveMatchingProps {
+  requestId: string;
+  pickupBy: string;
+  initialStatus: string;
 }
 
-interface RequestDetailData {
+interface Item {
+  medicineId: string;
+  name: string;
+  quantity: number;
+}
+
+interface ResponseDTO {
+  pharmacyId: string;
+  storeName: string;
+  status: "pending" | "sent" | "expired" | "confirmed" | "rejected";
+  fulfillmentPercent: number;
+  distanceKm: number;
+  responseSeconds: number;
+  reliabilityScore: number;
+  confirmationAccuracy: number;
+  items: { medicineId: string; available: boolean }[];
+}
+
+interface RequestDTO {
   id: string;
-  items: { medicineId: string; name: string; quantity: number }[];
+  status: string;
   radiusKm: number;
   pickupBy: string;
-  expiresAt: string;
-  status: RequestStatus;
-  prescriptionUrls: string[];
-  createdAt: string;
+  items: Item[];
+  escalation: {
+    expandedAt: string | null;
+    expandedToKm: number | null;
+    combinedHintAt: string | null;
+    combinedPharmacyIds: string[];
+  } | null;
   order: {
     id: string;
     pharmacyId: string;
     pickupCode: string;
     status: string;
   } | null;
-  responses: RequestDetailResponse[];
+  responses: ResponseDTO[];
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-IN", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+const POLL_INTERVAL_MS = 3000;
 
-function Countdown({ target }: { target: string }) {
-  const [now, setNow] = useState(Date.now());
-
+function useCountdown(target: string): {
+  label: string;
+  isUrgent: boolean;
+  isPast: boolean;
+} {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
   }, []);
-
-  const remaining = Math.max(0, new Date(target).getTime() - now);
-  const minutes = Math.floor(remaining / 60_000);
-  const seconds = Math.floor((remaining % 60_000) / 1000);
-
-  return (
-    <span className="font-mono font-semibold text-ink tabular-nums">
-      {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
-    </span>
-  );
+  const diff = new Date(target).getTime() - now;
+  if (diff <= 0) return { label: "Past pickup time", isUrgent: true, isPast: true };
+  const totalSeconds = Math.floor(diff / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const isUrgent = totalSeconds < 30 * 60;
+  if (hours > 0) {
+    return {
+      label: `${hours}h ${minutes}m ${seconds.toString().padStart(2, "0")}s`,
+      isUrgent,
+      isPast: false,
+    };
+  }
+  return {
+    label: `${minutes}m ${seconds.toString().padStart(2, "0")}s`,
+    isUrgent,
+    isPast: false,
+  };
 }
 
-export function LiveMatching({ requestId }: { requestId: string }) {
-  const router = useRouter();
-  const [data, setData] = useState<RequestDetailData | null>(null);
+export function LiveMatching({
+  requestId,
+  pickupBy,
+  initialStatus,
+}: LiveMatchingProps) {
+  const [data, setData] = useState<RequestDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
-  const fetchDetail = useCallback(async () => {
+  const fetchData = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     try {
-      const response = await fetch(`/api/requests/${requestId}`);
-      const body = await response.json().catch(() => null);
+      const response = await fetch(`/api/requests/${requestId}`, {
+        cache: "no-store",
+      });
       if (!response.ok) {
-        setError(body?.error ?? "Could not load the request.");
-        setLoading(false);
+        setError("Couldn't refresh the request.");
         return;
       }
+      const body = await response.json();
       setData(body.data);
       setError(null);
-      setLoading(false);
-
-      // Stop polling once the request reaches a terminal state.
-      const status = body.data?.status as RequestStatus | undefined;
-      if (status && !["broadcasting", "matched"].includes(status)) {
-        if (timerRef.current) clearInterval(timerRef.current);
-      }
     } catch {
-      setError("Network error while loading the request.");
+      setError("Network error. Reconnecting…");
+    } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, [requestId]);
 
   useEffect(() => {
-    fetchDetail();
-    timerRef.current = setInterval(fetchDetail, 3000);
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [fetchDetail]);
+    void fetchData();
+    const interval = window.setInterval(fetchData, POLL_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [fetchData]);
+
+  const countdown = useCountdown(pickupBy);
 
   const confirm = async (pharmacyId: string) => {
+    if (!data) return;
     setConfirming(pharmacyId);
-    setError(null);
+    setConfirmError(null);
     try {
-      const response = await fetch(`/api/requests/${requestId}/confirm`, {
+      const response = await fetch(`/api/requests/${data.id}/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pharmacyId }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) {
-        setError(body?.error ?? "Could not confirm the reservation.");
+        setConfirmError(body?.error ?? "Could not confirm this pharmacy.");
         return;
       }
-      await fetchDetail();
-      router.refresh();
+      await fetchData();
     } catch {
-      setError("Network error while confirming. Try again.");
+      setConfirmError("Network error while confirming. Try again.");
     } finally {
       setConfirming(null);
     }
   };
 
-  const cancel = async () => {
-    setError(null);
-    try {
-      const response = await fetch(`/api/requests/${requestId}`, {
-        method: "POST",
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(body?.error ?? "Could not cancel the request.");
-        return;
-      }
-      await fetchDetail();
-      router.refresh();
-    } catch {
-      setError("Network error while cancelling.");
-    }
-  };
+  const live = data?.status === "broadcasting" || data?.status === "matched";
+  const responded = useMemo(
+    () => data?.responses.filter((r) => r.status === "sent") ?? [],
+    [data]
+  );
+  const pending = useMemo(
+    () => data?.responses.filter((r) => r.status === "pending") ?? [],
+    [data]
+  );
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-ink-muted">
-        Loading request…
+      <div className="space-y-4">
+        <Skeleton className="h-24 w-full" />
+        <SkeletonCard />
+        <SkeletonCard />
       </div>
     );
   }
 
   if (error && !data) {
     return (
-      <div className="rounded-2xl border border-danger/30 bg-danger/5 p-8 text-center">
-        <p className="text-sm text-danger">{error}</p>
-        <button
-          type="button"
-          onClick={fetchDetail}
-          className="mt-4 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-surface-muted"
-        >
-          Try again
-        </button>
-      </div>
+      <EmptyState
+        tone="primary"
+        icon={<SparkIcon className="h-7 w-7" />}
+        title="Couldn't load this request"
+        body={error}
+      />
     );
   }
 
   if (!data) return null;
 
-  const isLive = ["broadcasting", "matched"].includes(data.status);
-  const responded = data.responses.filter((r) => r.status === "sent");
-  const pendingCount = data.responses.filter((r) =>
-    ["pending"].includes(r.status)
-  ).length;
-
   return (
     <div className="space-y-6">
-      {/* Confirmed state — pickup code panel */}
-      {data.order ? (
-        <section className="rounded-2xl border-2 border-success/40 bg-success/5 p-8 text-center">
-          <p className="text-sm font-semibold tracking-wide text-success uppercase">
-            Reservation confirmed
-          </p>
-          <p className="mt-4 font-mono text-5xl font-semibold tracking-[0.3em] text-ink">
-            {data.order.pickupCode}
-          </p>
-          <p className="mt-3 text-sm text-ink-muted">
-            Show this code at the pharmacy counter to collect your medicines.
-          </p>
-          <p className="mt-2 text-xs text-ink-muted">
-            Pickup code valid until{" "}
-            <span className="font-semibold text-ink">
-              {formatTime(data.pickupBy)}
-            </span>
-          </p>
-          <div className="mt-6">
-            <StatusBadge status={data.order.status} kind="order" />
+      {/* Status / countdown banner */}
+      <div
+        className={`relative overflow-hidden rounded-2xl border p-5 shadow-sm ${
+          live
+            ? countdown.isUrgent
+              ? "border-accent/40 bg-accent/5"
+              : "border-primary/30 bg-primary/5"
+            : "border-border bg-surface"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="font-mono text-[10px] tracking-widest text-ink-muted uppercase">
+              {live ? "Live broadcast" : "Closed"}
+            </p>
+            <h1 className="font-display mt-1 text-2xl font-semibold text-ink">
+              {live
+                ? `${responded.length}/${data.responses.length} pharmacies responded`
+                : "This request has closed"}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+              <span className="inline-flex items-center gap-1">
+                <PinIcon className="h-3.5 w-3.5" />
+                {data.radiusKm} km radius
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <BroadcastIcon className="h-3.5 w-3.5" />
+                {data.items.length} medicine{data.items.length === 1 ? "" : "s"}
+              </span>
+              <StatusBadge status={data.status} />
+            </div>
           </div>
-        </section>
-      ) : null}
-
-      {/* Request summary */}
-      <section className="rounded-2xl border border-border bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <StatusBadge status={data.status} />
-            {isLive ? (
-              <p className="text-sm text-ink-muted">
-                Waiting for pharmacies…{" "}
-                <span className="font-medium text-ink">
-                  {responded.length}
-                </span>{" "}
-                responded
-                {pendingCount > 0 ? `, ${pendingCount} pending` : ""}
+          {live ? (
+            <div
+              className={`text-right ${countdown.isUrgent ? "text-accent" : "text-ink"}`}
+            >
+              <p className="font-mono text-[10px] tracking-widest uppercase">
+                Pickup in
               </p>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-4 text-sm text-ink-muted">
-            <span>
-              Pickup by{" "}
-              <span className="font-semibold text-ink">
-                {formatTime(data.pickupBy)}
-              </span>
-            </span>
-            {isLive ? (
-              <span className="flex items-center gap-1.5">
-                <Countdown target={data.pickupBy} />
-              </span>
-            ) : null}
-          </div>
+              <p className="font-mono text-3xl font-semibold tabular-nums">
+                {countdown.label}
+              </p>
+            </div>
+          ) : null}
         </div>
 
-        <ul className="mt-4 divide-y divide-border">
-          {data.items.map((item) => (
-            <li
-              key={item.medicineId}
-              className="flex items-center justify-between py-2.5 text-sm"
-            >
-              <span className="font-medium text-ink">{item.name}</span>
-              <span className="text-ink-muted">× {item.quantity}</span>
-            </li>
-          ))}
-        </ul>
+        {data.escalation?.expandedAt ? (
+          <div className="mt-4 flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary">
+            <SparkIcon className="h-4 w-4" />
+            <span>
+              Broadcast radius was auto-expanded to{" "}
+              <strong>{data.escalation.expandedToKm} km</strong> at 50% of
+              the pickup window.
+            </span>
+          </div>
+        ) : null}
 
-        {data.prescriptionUrls.length > 0 ? (
-          <p className="mt-3 text-xs text-ink-muted">
-            Prescription uploaded — will be verified at pickup.
+        {data.escalation?.combinedHintAt ? (
+          <div className="mt-2 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">
+            <SparkIcon className="h-4 w-4" />
+            <span>
+              No single store has your full basket. A{" "}
+              <strong>split pickup across {data.escalation.combinedPharmacyIds.length}{" "}
+              stores</strong> can cover everything.
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Confirmed / pickup code panel */}
+      {data.order ? (
+        <PickupCodePanel order={data.order} />
+      ) : null}
+
+      {/* Responses */}
+      <div>
+        <div className="mb-3 flex items-end justify-between">
+          <h2 className="font-display text-lg font-semibold text-ink">
+            Pharmacy responses
+          </h2>
+          <p className="text-xs text-ink-muted">
+            Sorted by fulfillment, then distance, then reliability
           </p>
-        ) : null}
+        </div>
 
-        {isLive ? (
-          <div className="mt-4 flex items-center justify-between">
-            <p className="text-xs text-ink-muted">{data.radiusKm} km radius</p>
-            <button
-              type="button"
-              onClick={cancel}
-              className="text-sm font-medium text-danger underline-offset-2 hover:underline"
-            >
-              Cancel request
-            </button>
-          </div>
-        ) : null}
-      </section>
-
-      {/* Live responses */}
-      <section>
-        <h2 className="font-display text-xl font-semibold text-ink">
-          {isLive ? "Pharmacy responses" : "Response summary"}
-        </h2>
-        {isLive && responded.length === 0 ? (
-          <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
-            <p className="font-display text-lg font-semibold text-ink">
-              Searching verified pharmacies…
-            </p>
-            <p className="mx-auto mt-2 max-w-sm text-sm text-ink-muted">
-              Pharmacies within {data.radiusKm} km have been notified. Their
-              item-by-item confirmations will appear here live.
-            </p>
-          </div>
-        ) : null}
-
-        {data.responses.length > 0 ? (
-          <ul className="mt-4 space-y-3">
+        {data.responses.length === 0 ? (
+          <EmptyState
+            tone="primary"
+            icon={<StoreIcon className="h-7 w-7" />}
+            title="No verified pharmacies within range"
+            body="Try increasing the radius when you create the next request."
+          />
+        ) : (
+          <ul className="grid gap-3">
             {data.responses.map((response) => (
-              <li
-                key={response.id}
-                className={`rounded-2xl border bg-surface p-5 ${
-                  response.status === "confirmed"
-                    ? "border-success/50"
-                    : "border-border"
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-display text-lg font-semibold text-ink">
-                        {response.pharmacyName}
-                      </p>
-                      <StatusBadge status={response.status} kind="response" />
-                    </div>
-                    <p className="mt-0.5 text-xs text-ink-muted">
-                      {response.distanceKm} km · reliability{" "}
-                      {response.reliabilityScore}% · responded{" "}
-                      {response.respondedAt
-                        ? formatTime(response.respondedAt)
-                        : "—"}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span className="rounded-lg bg-primary/10 px-2.5 py-1 text-sm font-bold text-primary">
-                      {response.fulfillmentPercent}% match
-                    </span>
-                    {response.status === "sent" && !data.order ? (
-                      <button
-                        type="button"
-                        disabled={confirming !== null}
-                        onClick={() => confirm(response.pharmacyId)}
-                        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {confirming === response.pharmacyId
-                          ? "Reserving…"
-                          : "Reserve here"}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                  {data.items.map((item) => {
-                    const availability = response.itemsAvailable.find(
-                      (a) => a.medicineId === item.medicineId
-                    );
-                    const available =
-                      availability?.available ?? false;
-                    return (
-                      <li
-                        key={item.medicineId}
-                        className="flex items-center justify-between rounded-lg bg-surface-muted px-3 py-2 text-sm"
-                      >
-                        <span className="text-ink">{item.name}</span>
-                        {response.status === "pending" ? (
-                          <span className="text-xs text-ink-muted">
-                            checking…
-                          </span>
-                        ) : available ? (
-                          <span className="font-semibold text-success">
-                            Available
-                          </span>
-                        ) : (
-                          <span className="font-semibold text-danger">
-                            Not available
-                          </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
+              <ResponseCard
+                key={response.pharmacyId}
+                response={response}
+                items={data.items}
+                isHighlighted={
+                  data.escalation?.combinedPharmacyIds.includes(
+                    response.pharmacyId
+                  ) ?? false
+                }
+                canConfirm={
+                  live &&
+                  response.status === "sent" &&
+                  response.fulfillmentPercent > 0
+                }
+                confirming={confirming === response.pharmacyId}
+                confirmError={
+                  confirming === response.pharmacyId ? confirmError : null
+                }
+                onConfirm={() => confirm(response.pharmacyId)}
+              />
             ))}
           </ul>
-        ) : null}
+        )}
+      </div>
 
-        {!isLive && data.responses.length === 0 ? (
-          <div className="mt-4 rounded-2xl border border-border bg-surface-muted p-8 text-center text-sm text-ink-muted">
-            No pharmacy responses were received for this request.
-          </div>
-        ) : null}
-      </section>
+      {pending.length > 0 ? (
+        <p className="text-center text-xs text-ink-muted">
+          {pending.length} pharmacy{pending.length === 1 ? " is" : "ies are"}{" "}
+          still being notified…
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+function PickupCodePanel({
+  order,
+}: {
+  order: { id: string; pharmacyId: string; pickupCode: string; status: string };
+}) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-primary/40 bg-primary p-6 text-primary-foreground shadow-xl shadow-primary/20">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-25"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.2) 1px, transparent 0)",
+          backgroundSize: "20px 20px",
+        }}
+      />
+      <div className="relative grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div>
+          <p className="font-mono text-xs tracking-widest text-accent uppercase">
+            Pickup confirmed
+          </p>
+          <h2 className="font-display mt-1 text-2xl font-semibold">
+            Walk in with this code
+          </h2>
+          <p className="mt-1 text-sm text-primary-foreground/80">
+            Show this at the counter. The pharmacist will mark your order as
+            fulfilled.
+          </p>
+        </div>
+        <div className="rounded-2xl border border-primary-foreground/30 bg-primary-foreground/10 px-6 py-4 text-center">
+          <p className="font-mono text-3xl font-semibold tracking-[0.3em]">
+            {order.pickupCode}
+          </p>
+          <p className="mt-1 text-xs text-primary-foreground/80">
+            Status: {order.status}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ResponseCardProps {
+  response: ResponseDTO;
+  items: Item[];
+  isHighlighted: boolean;
+  canConfirm: boolean;
+  confirming: boolean;
+  confirmError: string | null;
+  onConfirm: () => void;
+}
+
+function ResponseCard({
+  response,
+  items,
+  isHighlighted,
+  canConfirm,
+  confirming,
+  confirmError,
+  onConfirm,
+}: ResponseCardProps) {
+  const tone =
+    response.fulfillmentPercent >= 80
+      ? "success"
+      : response.fulfillmentPercent >= 40
+        ? "warning"
+        : "danger";
+  const toneClass =
+    tone === "success"
+      ? "border-success/30 bg-success/5"
+      : tone === "warning"
+        ? "border-warning/30 bg-warning/5"
+        : "border-border bg-surface";
+
+  return (
+    <li
+      className={`rounded-2xl border p-4 transition-all ${toneClass} ${
+        isHighlighted
+          ? "ring-2 ring-accent/60 ring-offset-2 ring-offset-surface"
+          : ""
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <StoreIcon className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="font-semibold text-ink">{response.storeName}</p>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              {response.status === "sent"
+                ? `Responded in ${response.responseSeconds}s`
+                : response.status === "pending"
+                  ? "Pending"
+                  : response.status}
+              {response.distanceKm ? ` · ${response.distanceKm.toFixed(1)} km` : ""}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {isHighlighted ? (
+            <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
+              Split pickup
+            </span>
+          ) : null}
+          <ReliabilityBadge
+            score={response.reliabilityScore}
+            accuracy={response.confirmationAccuracy}
+          />
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-semibold tracking-wide text-ink-muted uppercase">
+            Fulfillment
+          </span>
+          <span
+            className={`font-semibold ${
+              tone === "success"
+                ? "text-success"
+                : tone === "warning"
+                  ? "text-warning"
+                  : "text-ink"
+            }`}
+          >
+            {response.fulfillmentPercent}%
+          </span>
+        </div>
+        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-muted">
+          <div
+            className={`h-full rounded-full transition-all ${
+              tone === "success"
+                ? "bg-success"
+                : tone === "warning"
+                  ? "bg-warning"
+                  : "bg-ink-muted/40"
+            }`}
+            style={{ width: `${Math.max(2, response.fulfillmentPercent)}%` }}
+          />
+        </div>
+      </div>
+
+      <ul className="mt-4 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        {response.items.map((item) => {
+          const med = items.find((i) => i.medicineId === item.medicineId);
+          return (
+            <li
+              key={item.medicineId}
+              className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                item.available
+                  ? "border-success/20 bg-success/5 text-success"
+                  : "border-border bg-surface text-ink-muted"
+              }`}
+            >
+              <span aria-hidden="true">{item.available ? "✓" : "✕"}</span>
+              <span className="truncate">
+                {med?.name ?? "Medicine"}{" "}
+                <span className="text-ink-muted">×{med?.quantity ?? 1}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {canConfirm ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          {confirmError ? (
+            <p role="alert" className="text-xs text-danger">
+              {confirmError}
+            </p>
+          ) : (
+            <span className="text-xs text-ink-muted">
+              Reserve and get a pickup code.
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={confirming}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 disabled:translate-y-0 disabled:opacity-60"
+          >
+            {confirming ? "Reserving…" : "Confirm this pharmacy"}
+            <CheckSealIcon className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function ReliabilityBadge({
+  score,
+  accuracy,
+}: {
+  score: number;
+  accuracy: number;
+}) {
+  const tone =
+    score >= 80 ? "success" : score >= 60 ? "warning" : "danger";
+  const cls =
+    tone === "success"
+      ? "bg-success/10 text-success"
+      : tone === "warning"
+        ? "bg-warning/10 text-warning"
+        : "bg-danger/10 text-danger";
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}
+      title={`${accuracy}% confirmation accuracy`}
+    >
+      <CheckSealIcon className="h-3.5 w-3.5" />
+      {score}
+    </span>
   );
 }

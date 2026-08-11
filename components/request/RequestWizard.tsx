@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { MedicineSearch } from "@/components/request/MedicineSearch";
 import {
   DEFAULT_RADIUS_KM,
@@ -9,6 +9,13 @@ import {
   RADIUS_OPTIONS_KM,
 } from "@/lib/constants";
 import type { MedicineDTO } from "@/types";
+import {
+  ClockIcon,
+  PinIcon,
+  PillIcon,
+  SparkIcon,
+  ShieldCheckIcon,
+} from "@/components/icons";
 
 interface WizardItem extends MedicineDTO {
   quantity: number;
@@ -38,6 +45,26 @@ export function RequestWizard() {
   const [items, setItems] = useState<WizardItem[]>([]);
   const [radiusKm, setRadiusKm] = useState<number>(DEFAULT_RADIUS_KM);
   const [pickupMinutes, setPickupMinutes] = useState<number>(180);
+  const [useCustomTime, setUseCustomTime] = useState(false);
+  // Custom time: stored as "HH:MM" string for the time input
+  const [customTime, setCustomTime] = useState<string>(() => {
+    const d = new Date(Date.now() + 3 * 60 * 60_000);
+    return d.toTimeString().slice(0, 5);
+  });
+
+  /** Converts a "HH:MM" time string (today or tomorrow if already past) to minutes-from-now. */
+  function customTimeToMinutes(timeStr: string): number {
+    const [h, m] = timeStr.split(":").map(Number);
+    const target = new Date();
+    target.setHours(h, m, 0, 0);
+    if (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1);
+    return Math.round((target.getTime() - Date.now()) / 60_000);
+  }
+
+  /** The effective pickup minutes (custom or preset). */
+  const effectivePickupMinutes = useCustomTime
+    ? customTimeToMinutes(customTime)
+    : pickupMinutes;
   const [lat, setLat] = useState(DEMO_LOCATIONS[0].lat);
   const [lng, setLng] = useState(DEMO_LOCATIONS[0].lng);
   const [prescriptions, setPrescriptions] = useState<PrescriptionUpload[]>([]);
@@ -47,6 +74,20 @@ export function RequestWizard() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const rxItems = items.filter((item) => item.requiresRx);
+
+  const steps = useMemo(
+    () => [
+      { key: "medicines", label: "Medicines", icon: PillIcon },
+      { key: "radius", label: "Radius", icon: PinIcon },
+      { key: "deadline", label: "Deadline", icon: ClockIcon },
+      { key: "location", label: "Location", icon: PinIcon },
+      ...(rxItems.length > 0
+        ? [{ key: "rx", label: "Prescription", icon: ShieldCheckIcon }]
+        : []),
+      { key: "review", label: "Review", icon: SparkIcon },
+    ],
+    [rxItems.length]
+  );
 
   const addItem = (medicine: MedicineDTO) => {
     setItems((current) => {
@@ -65,12 +106,11 @@ export function RequestWizard() {
 
   const updateQuantity = (id: string, delta: number) => {
     setItems((current) =>
-      current
-        .map((item) =>
-          item.id === id
-            ? { ...item, quantity: Math.max(1, item.quantity + delta) }
-            : item
-        )
+      current.map((item) =>
+        item.id === id
+          ? { ...item, quantity: Math.max(1, item.quantity + delta) }
+          : item
+      )
     );
   };
 
@@ -130,7 +170,9 @@ export function RequestWizard() {
             quantity: item.quantity,
           })),
           radiusKm,
-          pickupBy: new Date(Date.now() + pickupMinutes * 60_000).toISOString(),
+          pickupBy: new Date(
+            Date.now() + effectivePickupMinutes * 60_000
+          ).toISOString(),
           location: { lat, lng },
           prescriptionUrls: prescriptions.map((p) => p.url),
         }),
@@ -151,16 +193,44 @@ export function RequestWizard() {
 
   return (
     <div className="space-y-8">
-      {/* 1 — Medicines */}
-      <section className="rounded-2xl border border-border bg-surface p-6">
-        <h2 className="font-display text-lg font-semibold text-ink">
-          1. Add medicines
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Search by generic name or brand — e.g. “dolo” finds paracetamol.
-        </p>
+      {/* Stepper */}
+      <ol className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3 text-xs">
+        {steps.map((step, index) => {
+          const Icon = step.icon;
+          const isLast = index === steps.length - 1;
+          return (
+            <li key={step.key} className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 font-semibold text-primary">
+                <Icon className="h-3.5 w-3.5" />
+                {step.label}
+              </span>
+              {!isLast ? (
+                <span aria-hidden="true" className="text-ink-muted/40">
+                  →
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
 
-        <div className="mt-4">
+      {/* 1 — Medicines */}
+      <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+        <header className="flex items-start gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <PillIcon className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="font-display text-lg font-semibold text-ink">
+              1. Add medicines
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Search by generic name or brand — e.g. &ldquo;dolo&rdquo; finds paracetamol.
+            </p>
+          </div>
+        </header>
+
+        <div className="mt-5">
           <MedicineSearch onSelect={addItem} />
         </div>
 
@@ -227,22 +297,29 @@ export function RequestWizard() {
       </section>
 
       {/* 2 — Radius */}
-      <section className="rounded-2xl border border-border bg-surface p-6">
-        <h2 className="font-display text-lg font-semibold text-ink">
-          2. Search radius
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          We broadcast to verified pharmacies within this distance.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
+      <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+        <header className="flex items-start gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <PinIcon className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="font-display text-lg font-semibold text-ink">
+              2. Search radius
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              We broadcast to verified pharmacies within this distance.
+            </p>
+          </div>
+        </header>
+        <div className="mt-5 flex flex-wrap gap-2">
           {RADIUS_OPTIONS_KM.map((radius) => (
             <button
               key={radius}
               type="button"
               onClick={() => setRadiusKm(radius)}
-              className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all ${
                 radiusKm === radius
-                  ? "border-primary bg-primary text-primary-foreground"
+                  ? "border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/20"
                   : "border-border bg-surface hover:border-primary/40"
               }`}
             >
@@ -253,43 +330,111 @@ export function RequestWizard() {
       </section>
 
       {/* 3 — Pickup deadline */}
-      <section className="rounded-2xl border border-border bg-surface p-6">
-        <h2 className="font-display text-lg font-semibold text-ink">
-          3. Pickup deadline
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Pharmacies must confirm availability before this time.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
+      <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+        <header className="flex items-start gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+            <ClockIcon className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="font-display text-lg font-semibold text-ink">
+              3. Pickup deadline
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Pharmacies must confirm availability before this time.
+            </p>
+          </div>
+        </header>
+        <div className="mt-5 grid gap-2 sm:grid-cols-2">
           {PICKUP_DEADLINE_MINUTES.map((minutes) => (
             <button
               key={minutes}
               type="button"
-              onClick={() => setPickupMinutes(minutes)}
-              className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
-                pickupMinutes === minutes
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-surface hover:border-primary/40"
+              onClick={() => { setPickupMinutes(minutes); setUseCustomTime(false); }}
+              className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left transition-all ${
+                !useCustomTime && pickupMinutes === minutes
+                  ? "border-accent bg-accent/10 text-ink"
+                  : "border-border bg-surface hover:border-accent/40"
               }`}
             >
-              by {formatPickupTime(minutes)}
-              <span className="block text-[10px] font-normal opacity-80">
+              <span className="text-sm font-semibold">
+                by {formatPickupTime(minutes)}
+              </span>
+              <span className="text-xs text-ink-muted">
                 ~{minutes / 60} hr
               </span>
             </button>
           ))}
+
+          {/* Custom time card */}
+          <button
+            type="button"
+            onClick={() => setUseCustomTime(true)}
+            className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left transition-all ${
+              useCustomTime
+                ? "border-accent bg-accent/10 text-ink"
+                : "border-border bg-surface hover:border-accent/40"
+            }`}
+          >
+            <span className="text-sm font-semibold">Custom time</span>
+            <span className="text-xs text-ink-muted">pick exact</span>
+          </button>
         </div>
+
+        {/* Custom time picker — shown only when "Custom time" is selected */}
+        {useCustomTime ? (
+          <div className="mt-4">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-ink-muted">
+                Enter your exact pickup time
+              </span>
+              <input
+                type="time"
+                value={customTime}
+                onChange={(e) => setCustomTime(e.target.value)}
+                className="h-11 w-full max-w-xs rounded-lg border border-accent/50 bg-surface px-3 text-sm font-semibold text-ink transition focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none"
+              />
+            </label>
+            {customTimeToMinutes(customTime) < 15 ? (
+              <p className="mt-2 text-xs text-danger">
+                Pickup time must be at least 15 minutes from now.
+              </p>
+            ) : (
+              <p className="mt-2 text-xs text-ink-muted">
+                Deadline set to{" "}
+                <span className="font-semibold text-ink">
+                  {new Date(
+                    Date.now() + customTimeToMinutes(customTime) * 60_000
+                  ).toLocaleTimeString("en-IN", {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </span>
+                {customTimeToMinutes(customTime) > 60 * 12
+                  ? " (tomorrow)"
+                  : ""}
+              </p>
+            )}
+          </div>
+        ) : null}
       </section>
 
       {/* 4 — Pickup location */}
-      <section className="rounded-2xl border border-border bg-surface p-6">
-        <h2 className="font-display text-lg font-semibold text-ink">
-          4. Pickup location
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Choose a demo locality or enter coordinates directly.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
+      <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+        <header className="flex items-start gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <PinIcon className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="font-display text-lg font-semibold text-ink">
+              4. Pickup location
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Choose a demo locality or enter coordinates directly.
+            </p>
+          </div>
+        </header>
+
+        <div className="mt-5 flex flex-wrap gap-2">
           {DEMO_LOCATIONS.map((location) => (
             <button
               key={location.label}
@@ -298,9 +443,9 @@ export function RequestWizard() {
                 setLat(location.lat);
                 setLng(location.lng);
               }}
-              className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all ${
                 lat === location.lat && lng === location.lng
-                  ? "border-primary bg-primary text-primary-foreground"
+                  ? "border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/20"
                   : "border-border bg-surface hover:border-primary/40"
               }`}
             >
@@ -308,6 +453,7 @@ export function RequestWizard() {
             </button>
           ))}
         </div>
+
         <div className="mt-4 grid grid-cols-2 gap-4">
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-ink-muted">
@@ -318,7 +464,7 @@ export function RequestWizard() {
               step="0.0001"
               value={lat}
               onChange={(event) => setLat(Number(event.target.value))}
-              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
             />
           </label>
           <label className="block">
@@ -330,7 +476,7 @@ export function RequestWizard() {
               step="0.0001"
               value={lng}
               onChange={(event) => setLng(Number(event.target.value))}
-              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
             />
           </label>
         </div>
@@ -338,18 +484,25 @@ export function RequestWizard() {
 
       {/* 5 — Prescription gate (only when needed) */}
       {rxItems.length > 0 ? (
-        <section className="rounded-2xl border border-danger/30 bg-danger/5 p-6">
-          <h2 className="font-display text-lg font-semibold text-ink">
-            5. Prescription required
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            These medicines need a valid prescription (PRD §15 upload gate):
-            <span className="mt-1 block font-medium text-ink">
-              {rxItems.map((item) => item.genericName).join(", ")}
+        <section className="rounded-2xl border border-danger/30 bg-danger/5 p-6 shadow-sm">
+          <header className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-danger/10 text-danger">
+              <ShieldCheckIcon className="h-5 w-5" />
             </span>
-          </p>
+            <div>
+              <h2 className="font-display text-lg font-semibold text-ink">
+                5. Prescription required
+              </h2>
+              <p className="mt-0.5 text-sm text-ink-muted">
+                These medicines need a valid prescription (PRD §15 upload gate):
+                <span className="mt-1 block font-medium text-ink">
+                  {rxItems.map((item) => item.genericName).join(", ")}
+                </span>
+              </p>
+            </div>
+          </header>
 
-          <div className="mt-4">
+          <div className="mt-5">
             <input
               ref={fileInputRef}
               type="file"
@@ -396,29 +549,35 @@ export function RequestWizard() {
       ) : null}
 
       {/* Summary + submit */}
-      <section className="rounded-2xl border border-border bg-surface p-6">
+      <section className="sticky bottom-4 rounded-2xl border border-primary/30 bg-primary p-5 text-primary-foreground shadow-xl shadow-primary/20 sm:bottom-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="text-sm text-ink-muted">
-            <span className="font-semibold text-ink">{items.length}</span>{" "}
-            medicine{items.length === 1 ? "" : "s"} ·{" "}
-            <span className="font-semibold text-ink">{radiusKm} km</span> radius
-            · pickup by{" "}
-            <span className="font-semibold text-ink">
-              {formatPickupTime(pickupMinutes)}
-            </span>
-          </div>
-          {error ? (
-            <p role="alert" className="text-sm text-danger">
-              {error}
+          <div className="text-sm">
+            <p className="font-semibold">
+              Ready to broadcast{" "}
+              <span className="text-accent">
+                {items.length} medicine{items.length === 1 ? "" : "s"}
+              </span>{" "}
+              to {radiusKm} km radius
             </p>
-          ) : null}
+            <p className="text-xs text-primary-foreground/70">
+              Pickup by {formatPickupTime(effectivePickupMinutes)}
+            </p>
+            {error ? (
+              <p role="alert" className="mt-1 text-sm text-accent">
+                {error}
+              </p>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={submit}
             disabled={submitting || items.length === 0}
-            className="rounded-lg bg-primary px-6 py-3 font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus:outline-2 focus:outline-offset-2 focus:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-lg bg-surface px-6 py-3 font-semibold text-primary shadow-lg transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? "Broadcasting…" : "Broadcast to pharmacies"}
+            <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">
+              →
+            </span>
           </button>
         </div>
       </section>
