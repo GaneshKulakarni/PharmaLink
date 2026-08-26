@@ -1,11 +1,25 @@
 import { getServerSession } from "next-auth";
+import { redirect } from "next/navigation";
 import { getAuthOptions } from "@/lib/auth";
+import { getPharmacyForUser } from "@/lib/pharmacy";
 import { AppHeader } from "@/components/shared/AppHeader";
 import { IncomingRequests } from "@/components/pharmacy/IncomingRequests";
 import { StoreIcon } from "@/components/icons";
 
 export default async function PharmacyDashboardPage() {
   const session = await getServerSession(getAuthOptions());
+  if (!session?.user?.id) {
+    redirect("/login");
+  }
+
+  const pharmacy = await getPharmacyForUser(session.user.id);
+  if (!pharmacy) {
+    redirect("/pharmacy/registration");
+  }
+
+  if (pharmacy.verification.status !== "verified" && !pharmacy.isVerified) {
+    redirect("/pharmacy/verification");
+  }
 
   return (
     <main className="min-h-screen bg-surface-muted/30">

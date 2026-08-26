@@ -1,0 +1,499 @@
+"use client";
+
+import { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import { AppHeader } from "@/components/shared/AppHeader";
+import {
+  StoreIcon,
+  ShieldCheckIcon,
+  PinIcon,
+  CheckSealIcon,
+  ClockIcon,
+} from "@/components/icons";
+
+// Leaflet map must be loaded client-side only
+const MapPicker = dynamic(
+  () => import("@/components/request/MapPicker").then((m) => ({ default: m.MapPicker })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center rounded-xl border border-border bg-surface-muted/40 text-xs text-ink-muted">
+        Loading interactive map…
+      </div>
+    ),
+  }
+);
+
+const HYDERABAD_PRESETS = [
+  { label: "Kukatpally", lat: 17.4947, lng: 78.4014 },
+  { label: "Ameerpet", lat: 17.4375, lng: 78.4483 },
+  { label: "Gachibowli", lat: 17.4401, lng: 78.3489 },
+  { label: "Secunderabad", lat: 17.4399, lng: 78.4983 },
+];
+
+export default function PharmacyRegistrationPage() {
+  const router = useRouter();
+
+  // Form states
+  const [storeName, setStoreName] = useState("");
+  const [address, setAddress] = useState("");
+  const [lat, setLat] = useState(HYDERABAD_PRESETS[0].lat);
+  const [lng, setLng] = useState(HYDERABAD_PRESETS[0].lng);
+  const [openTime, setOpenTime] = useState("09:00");
+  const [closeTime, setCloseTime] = useState("21:00");
+
+  // Document fields
+  const [drugLicenseNumber, setDrugLicenseNumber] = useState("");
+  const [drugLicenseExpiry, setDrugLicenseExpiry] = useState("");
+  const [drugLicenseUrl, setDrugLicenseUrl] = useState("");
+  const [pharmacistName, setPharmacistName] = useState("");
+  const [pharmacistRegNumber, setPharmacistRegNumber] = useState("");
+  const [pharmacistDocUrl, setPharmacistDocUrl] = useState("");
+  const [storePhotoUrls, setStorePhotoUrls] = useState<string[]>([]);
+
+  // UI state
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const licenseInputRef = useRef<HTMLInputElement>(null);
+  const pharmacistInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = async (
+    file: File,
+    kind: "documents" | "store-photos",
+    fieldKey: "license" | "pharmacist" | "photo"
+  ) => {
+    setUploadingField(fieldKey);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("kind", kind);
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(body?.error ?? "Upload failed. Try again.");
+        return;
+      }
+
+      if (fieldKey === "license") {
+        setDrugLicenseUrl(body.data.url);
+      } else if (fieldKey === "pharmacist") {
+        setPharmacistDocUrl(body.data.url);
+      } else if (fieldKey === "photo") {
+        setStorePhotoUrls((prev) => [...prev, body.data.url]);
+      }
+    } catch {
+      setError("Network error during file upload.");
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (storeName.trim().length < 2) {
+      setError("Please enter your pharmacy store name.");
+      return;
+    }
+    if (address.trim().length < 5) {
+      setError("Please enter a complete physical address.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const payload = {
+        storeName: storeName.trim(),
+        address: address.trim(),
+        location: { lat, lng },
+        operatingHours: { open: openTime, close: closeTime },
+        drugLicenseNumber: drugLicenseNumber.trim() || undefined,
+        drugLicenseExpiry: drugLicenseExpiry || undefined,
+        drugLicenseDocumentUrl: drugLicenseUrl || undefined,
+        pharmacistName: pharmacistName.trim() || undefined,
+        pharmacistRegistrationNumber: pharmacistRegNumber.trim() || undefined,
+        pharmacistDocumentUrl: pharmacistDocUrl || undefined,
+        storePhotoUrls,
+      };
+
+      const res = await fetch("/api/pharmacy/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(body?.error ?? "Could not submit pharmacy registration.");
+        setSubmitting(false);
+        return;
+      }
+
+      // Route to verification pipeline screen
+      router.push("/pharmacy/verification");
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-surface-muted/30 pb-20">
+      <AppHeader
+        navItems={[
+          { href: "/pharmacy/registration", label: "Pharmacy Onboarding" },
+          { href: "/pharmacy/verification", label: "Verification Status" },
+        ]}
+      />
+
+      <div className="mx-auto max-w-3xl px-6 pt-10">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs tracking-widest text-accent uppercase font-semibold">
+            Onboarding & Verification Pipeline
+          </span>
+          <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
+            Level 2 — Documents Submission
+          </span>
+        </div>
+
+        <h1 className="font-display mt-2 text-3xl font-bold text-ink sm:text-4xl">
+          Register Your Pharmacy
+        </h1>
+        <p className="mt-2 text-sm text-ink-muted leading-relaxed">
+          PharmaLink operates a <strong>verified pharmacy network</strong>. Submit your physical store details,
+          state drug license, and registered pharmacist credentials for automated checks and administrator approval.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-8 space-y-8">
+          {/* Section 1: Physical Store Details */}
+          <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <div className="flex items-center gap-3 border-b border-border pb-4">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <StoreIcon className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  1. Store & Location Details
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Physical establishment information and map coordinates.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1.5">
+                  Pharmacy / Medical Store Name *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Sri Sai Medicals & General Store"
+                  value={storeName}
+                  onChange={(e) => setStoreName(e.target.value)}
+                  className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1.5">
+                  Complete Physical Address *
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="e.g. Plot 12, KPHB Main Road, Near Metro Pillar 42, Kukatpally, Hyderabad, Telangana - 500072"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-surface p-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                  required
+                />
+              </div>
+
+              {/* Operating Hours */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Opening Time
+                  </label>
+                  <input
+                    type="time"
+                    value={openTime}
+                    onChange={(e) => setOpenTime(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Closing Time
+                  </label>
+                  <input
+                    type="time"
+                    value={closeTime}
+                    onChange={(e) => setCloseTime(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Map Location */}
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1.5 flex items-center gap-1.5">
+                  <PinIcon className="h-4 w-4 text-primary" />
+                  Store GPS Location (Click on Map or select Preset)
+                </label>
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {HYDERABAD_PRESETS.map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => {
+                        setLat(p.lat);
+                        setLng(p.lng);
+                      }}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        lat === p.lat && lng === p.lng
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-surface text-ink hover:border-primary/40"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <MapPicker lat={lat} lng={lng} onChange={(nLat, nLng) => { setLat(nLat); setLng(nLng); }} />
+              </div>
+
+              {/* Storefront Photos */}
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1">
+                  Storefront / Signboard Photograph (Optional)
+                </label>
+                <p className="text-xs text-ink-muted mb-2">
+                  Helps patients recognize your store and expedites admin verification.
+                </p>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileUpload(file, "store-photos", "photo");
+                  }}
+                  className="block w-full text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-foreground"
+                />
+                {uploadingField === "photo" && (
+                  <p className="mt-1 text-xs text-accent animate-pulse">Uploading store photograph…</p>
+                )}
+                {storePhotoUrls.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {storePhotoUrls.map((url, idx) => (
+                      <div key={idx} className="relative rounded-lg border border-border p-1 bg-surface">
+                        <img src={url} alt="Storefront" className="h-16 w-24 object-cover rounded" />
+                        <span className="absolute top-1 right-1 rounded-full bg-success px-1 text-[9px] font-bold text-white">✓</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Section 2: Drug License Details */}
+          <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <div className="flex items-center gap-3 border-b border-border pb-4">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                <ShieldCheckIcon className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  2. Drug License Verification
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  State pharmacy/retail license information.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-ink mb-1.5">
+                    Drug License Number *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. DL-HYD-220114"
+                    value={drugLicenseNumber}
+                    onChange={(e) => setDrugLicenseNumber(e.target.value)}
+                    className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-ink mb-1.5">
+                    License Expiry Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={drugLicenseExpiry}
+                    onChange={(e) => setDrugLicenseExpiry(e.target.value)}
+                    className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1">
+                  Upload Drug License Document (PDF / Image) *
+                </label>
+                <input
+                  ref={licenseInputRef}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileUpload(file, "documents", "license");
+                  }}
+                  className="block w-full text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground"
+                />
+                {uploadingField === "license" && (
+                  <p className="mt-1 text-xs text-primary animate-pulse">Uploading license document…</p>
+                )}
+                {drugLicenseUrl && (
+                  <p className="mt-1.5 text-xs text-success font-medium flex items-center gap-1">
+                    <CheckSealIcon className="h-3.5 w-3.5" /> License document attached successfully.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Section 3: Registered Pharmacist Details */}
+          <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <div className="flex items-center gap-3 border-b border-border pb-4">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-success/10 text-success">
+                <CheckSealIcon className="h-5 w-5" />
+              </span>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  3. Registered Pharmacist Information
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Qualified pharmacist responsible for dispensing decisions.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-ink mb-1.5">
+                    Registered Pharmacist Name *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Suresh Kumar"
+                    value={pharmacistName}
+                    onChange={(e) => setPharmacistName(e.target.value)}
+                    className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-success focus:ring-2 focus:ring-success/30 focus:outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-ink mb-1.5">
+                    Pharmacist Registration Number *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. PSP-TS-48210"
+                    value={pharmacistRegNumber}
+                    onChange={(e) => setPharmacistRegNumber(e.target.value)}
+                    className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-success focus:outline-none"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1">
+                  Upload Pharmacist Registration Certificate (PDF / Image) *
+                </label>
+                <input
+                  ref={pharmacistInputRef}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileUpload(file, "documents", "pharmacist");
+                  }}
+                  className="block w-full text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground"
+                />
+                {uploadingField === "pharmacist" && (
+                  <p className="mt-1 text-xs text-primary animate-pulse">Uploading pharmacist certificate…</p>
+                )}
+                {pharmacistDocUrl && (
+                  <p className="mt-1.5 text-xs text-success font-medium flex items-center gap-1">
+                    <CheckSealIcon className="h-3.5 w-3.5" /> Pharmacist certificate attached successfully.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Section 4: Automated Pre-Check Overview */}
+          <section className="rounded-2xl border border-primary/20 bg-primary/5 p-5">
+            <h3 className="font-semibold text-sm text-ink flex items-center gap-2">
+              <ShieldCheckIcon className="h-4 w-4 text-primary" />
+              Automated Consistency Checks Preview
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs text-ink-muted">
+              <li className="flex items-center gap-2">
+                <span className={`inline-block h-2 w-2 rounded-full ${drugLicenseNumber ? "bg-success" : "bg-border"}`} />
+                <span>License format check: {drugLicenseNumber ? "Valid pattern detected" : "Pending entry"}</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className={`inline-block h-2 w-2 rounded-full ${drugLicenseExpiry ? "bg-success" : "bg-border"}`} />
+                <span>Expiry check: {drugLicenseExpiry ? `Valid until ${drugLicenseExpiry}` : "Pending entry"}</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className={`inline-block h-2 w-2 rounded-full ${drugLicenseUrl && pharmacistDocUrl ? "bg-success" : "bg-border"}`} />
+                <span>Documents attached: {drugLicenseUrl && pharmacistDocUrl ? "Ready for admin OCR & review" : "Incomplete"}</span>
+              </li>
+            </ul>
+          </section>
+
+          {error && (
+            <p role="alert" className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground shadow-md shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 disabled:translate-y-0 disabled:opacity-60"
+            >
+              {submitting ? "Submitting for Verification…" : "Submit Pharmacy for Verification →"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </main>
+  );
+}

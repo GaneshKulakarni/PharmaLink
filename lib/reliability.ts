@@ -1,6 +1,7 @@
 import { connectDb } from "@/lib/db";
 import { Pharmacy } from "@/models/Pharmacy";
 import { Response } from "@/models/Response";
+import { Order, type IOrder } from "@/models/Order";
 
 /**
  * Pharmacy reliability recalculation (PRD §11, §14, §16).
@@ -83,16 +84,15 @@ export async function recomputeReliability(
   // Confirmation accuracy: ratio of confirmed-by-patient orders that the
   // pharmacy actually fulfilled, over the last N orders.
   // We use the Order model as the source of truth for resolved outcomes.
-  const { default: Order } = await import("@/models/Order");
   const recentOrders = await Order.find({ pharmacyId })
     .sort({ createdAt: -1 })
     .limit(50)
-    .lean();
-  const resolved = recentOrders.filter((o) =>
+    .lean<IOrder[]>();
+  const resolved = recentOrders.filter((o: IOrder) =>
     ["fulfilled", "no_show", "mismatched"].includes(o.status)
   );
   const fulfilledCount = resolved.filter(
-    (o) => o.status === "fulfilled"
+    (o: IOrder) => o.status === "fulfilled"
   ).length;
   const newConfirmationAccuracy =
     resolved.length > 0

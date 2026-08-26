@@ -11,20 +11,26 @@ import { saveUpload, UploadError } from "@/lib/upload";
  * (PRD §16) — the caller (request wizard) keeps only the returned URLs.
  */
 export async function POST(req: NextRequest) {
-  const { error } = await requireRole(["patient"]);
+  const { error } = await requireRole(["patient", "pharmacy", "admin"]);
   if (error) return error;
 
   try {
     const formData = await req.formData();
     const file = formData.get("file");
+    const kind = (formData.get("kind") as string) || "prescriptions";
+    
     if (!(file instanceof File)) {
       return NextResponse.json(
-        { error: "Attach a prescription file." },
+        { error: "Attach a file to upload." },
         { status: 400 }
       );
     }
 
-    const url = await saveUpload(file, "prescriptions");
+    const validKind = ["prescriptions", "documents", "store-photos"].includes(kind)
+      ? (kind as "prescriptions" | "documents" | "store-photos")
+      : "documents";
+
+    const url = await saveUpload(file, validKind);
     return NextResponse.json({ data: { url } }, { status: 201 });
   } catch (uploadError) {
     if (uploadError instanceof UploadError) {
@@ -33,6 +39,6 @@ export async function POST(req: NextRequest) {
         { status: uploadError.status }
       );
     }
-    return serverError(uploadError, "upload/prescription");
+    return serverError(uploadError, "upload/file");
   }
 }

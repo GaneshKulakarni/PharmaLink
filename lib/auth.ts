@@ -25,25 +25,38 @@ export function getAuthOptions(): NextAuthOptions {
     },
     providers: [
       CredentialsProvider({
-        name: "Name & Phone",
+        name: "Phone & OTP",
         credentials: {
-          name: { label: "Name", type: "text" },
           phone: { label: "Phone", type: "tel" },
+          name: { label: "Name", type: "text" },
           role: { label: "Role", type: "text" },
+          otp: { label: "OTP", type: "text" },
         },
         async authorize(credentials) {
           const parsed = loginSchema.safeParse(credentials);
           if (!parsed.success) return null;
 
-          const { name, phone, role } = parsed.data;
+          const { name, phone, role, otp } = parsed.data;
+
+          // In testing mode, any 6-digit OTP is valid.
+          if (otp && !/^\d{6}$/.test(otp)) {
+            return null;
+          }
+
           await connectDb();
 
-          // Upsert: sign in an existing account, or create one on the fly.
-          const user = await User.findOneAndUpdate(
-            { phone },
-            { $setOnInsert: { phone, name, role } },
-            { new: true, upsert: true }
-          );
+          // Check if user already exists
+          let user = await User.findOne({ phone });
+          if (!user) {
+            user = await User.create({
+              phone,
+              name: name?.trim() || `User ${phone.slice(-4)}`,
+              role: role || "patient",
+            });
+          } else if (name && (!user.name || user.name.startsWith("User "))) {
+            user.name = name.trim();
+            await user.save();
+          }
 
           return {
             id: user._id.toString(),

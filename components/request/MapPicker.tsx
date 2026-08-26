@@ -160,7 +160,6 @@ export function MapPicker({ lat, lng, onChange }: Props) {
       <link
         rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-        // @ts-expect-error crossOrigin is valid on link
         crossOrigin=""
       />
 

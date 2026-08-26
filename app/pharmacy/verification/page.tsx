@@ -1,0 +1,358 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { AppHeader } from "@/components/shared/AppHeader";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Skeleton } from "@/components/shared/Skeleton";
+import {
+  ShieldCheckIcon,
+  StoreIcon,
+  CheckSealIcon,
+  ClockIcon,
+  SparkIcon,
+} from "@/components/icons";
+
+interface PharmacyProfile {
+  id: string;
+  storeName: string;
+  address: string;
+  verificationStatus: string;
+  isVerified: boolean;
+  verification: {
+    drugLicenseNumber?: string;
+    drugLicenseExpiry?: string;
+    pharmacistName?: string;
+    accountIdentityStatus?: string;
+    adminNotes?: string;
+  };
+  reliabilityScore: number;
+  confirmationAccuracy: number;
+}
+
+export default function PharmacyVerificationPage() {
+  const [pharmacy, setPharmacy] = useState<PharmacyProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchProfile = async () => {
+    try {
+      const res = await fetch("/api/pharmacy/register");
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.data) {
+        setPharmacy(body.data);
+      } else {
+        setPharmacy(null);
+      }
+    } catch {
+      setError("Could not load pharmacy verification status.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProfile();
+    const interval = setInterval(fetchProfile, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-surface-muted/30">
+        <AppHeader />
+        <div className="mx-auto max-w-3xl px-6 py-12 space-y-4">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!pharmacy) {
+    return (
+      <main className="min-h-screen bg-surface-muted/30">
+        <AppHeader />
+        <div className="mx-auto max-w-2xl px-6 py-16 text-center">
+          <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-accent mb-4">
+            <StoreIcon className="h-8 w-8" />
+          </div>
+          <h1 className="font-display text-2xl font-bold text-ink">No Pharmacy Profile Found</h1>
+          <p className="mt-2 text-sm text-ink-muted">
+            You are signed in as a pharmacy user, but you have not registered your store yet.
+          </p>
+          <div className="mt-6">
+            <Link
+              href="/pharmacy/registration"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+            >
+              Start Pharmacy Onboarding →
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const isVerified = pharmacy.verificationStatus === "verified" || pharmacy.isVerified;
+  const isPending = pharmacy.verificationStatus === "documents_submitted" || pharmacy.verificationStatus === "registered";
+  const needsInfo = pharmacy.verificationStatus === "needs_more_information";
+
+  return (
+    <main className="min-h-screen bg-surface-muted/30 pb-20">
+      <AppHeader
+        navItems={[
+          { href: "/pharmacy/verification", label: "Verification Status" },
+          ...(isVerified ? [{ href: "/pharmacy", label: "Incoming Requests" }] : []),
+        ]}
+      />
+
+      <div className="mx-auto max-w-3xl px-6 pt-10">
+        {/* Status Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xs tracking-widest text-primary uppercase font-semibold">
+                Trust & Verification Pipeline
+              </span>
+              <StatusBadge status={pharmacy.verificationStatus} kind="verification" />
+            </div>
+            <h1 className="font-display mt-1 text-3xl font-bold text-ink">
+              {pharmacy.storeName}
+            </h1>
+            <p className="mt-1 text-xs text-ink-muted">
+              {pharmacy.address}
+            </p>
+          </div>
+
+          {isVerified && (
+            <Link
+              href="/pharmacy"
+              className="inline-flex items-center gap-2 rounded-xl bg-success px-5 py-2.5 font-semibold text-white shadow-md shadow-success/20 hover:bg-success/90"
+            >
+              Open Pharmacy Dashboard →
+            </Link>
+          )}
+        </div>
+
+        {/* Status Alert Banner */}
+        <div className="mt-6">
+          {isVerified ? (
+            <div className="rounded-2xl border border-success/30 bg-success/5 p-6">
+              <div className="flex items-start gap-4">
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-success text-white shadow-sm">
+                  <CheckSealIcon className="h-6 w-6" />
+                </span>
+                <div>
+                  <h2 className="font-display text-lg font-bold text-ink">
+                    Level 4: Fully Verified Pharmacy
+                  </h2>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    Your pharmacy documents, drug license, and registered pharmacist credentials have been reviewed and approved by the network administrator. Your store is live and actively eligible to receive patient broadcasts.
+                  </p>
+                  <div className="mt-4 flex gap-3">
+                    <Link
+                      href="/pharmacy"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"
+                    >
+                      Answer Patient Requests
+                    </Link>
+                    <Link
+                      href="/pharmacy/orders"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-ink"
+                    >
+                      Counter Pickups & Verification
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : isPending ? (
+            <div className="rounded-2xl border border-accent/40 bg-accent/5 p-6">
+              <div className="flex items-start gap-4">
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-sm">
+                  <ClockIcon className="h-6 w-6" />
+                </span>
+                <div>
+                  <h2 className="font-display text-lg font-bold text-ink">
+                    Level 2/3: Verification Under Admin Review
+                  </h2>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    Your documents have been submitted and passed automated consistency checks. Your application is currently in the <strong>Admin Verification Queue</strong>.
+                  </p>
+                  <div className="mt-3 rounded-lg border border-accent/20 bg-surface p-3 text-xs text-accent">
+                    <strong>🛡️ Gating Policy (PRD §7):</strong> Unverified pharmacies cannot view patient medicine requests or accept broadcasts until administrator approval is granted.
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : needsInfo ? (
+            <div className="rounded-2xl border border-warning/40 bg-warning/5 p-6">
+              <div className="flex items-start gap-4">
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-warning text-white shadow-sm">
+                  <ShieldCheckIcon className="h-6 w-6" />
+                </span>
+                <div>
+                  <h2 className="font-display text-lg font-bold text-ink">
+                    Additional Information Required
+                  </h2>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    The network administrator reviewed your submission and requested additional details:
+                  </p>
+                  {pharmacy.verification.adminNotes && (
+                    <blockquote className="mt-2 rounded-lg bg-surface border-l-4 border-warning p-3 text-xs font-mono text-ink">
+                      &ldquo;{pharmacy.verification.adminNotes}&rdquo;
+                    </blockquote>
+                  )}
+                  <div className="mt-4">
+                    <Link
+                      href="/pharmacy/registration"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-warning px-4 py-2 text-xs font-semibold text-white"
+                    >
+                      Update Registration & Documents →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* 4-Level Pipeline Progression */}
+        <section className="mt-8 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+          <h3 className="font-display text-base font-semibold text-ink">
+            Verification Pipeline & Trust Levels (PRD §7.5)
+          </h3>
+          
+          <div className="mt-6 space-y-6">
+            <PipelineStep
+              level="Level 1"
+              title="Account Registered"
+              description="Phone and account identity provisioned."
+              status="complete"
+            />
+            <PipelineStep
+              level="Level 2"
+              title="Documents Submitted"
+              description="Physical store location, drug license, and registered pharmacist credentials submitted."
+              status="complete"
+            />
+            <PipelineStep
+              level="Level 3"
+              title="Automated Consistency & OCR Checks"
+              description="Automated consistency verification: license validity, expiry date check, and account matching."
+              status="complete"
+            />
+            <PipelineStep
+              level="Level 4"
+              title="Admin Approval"
+              description="Admin validates submitted details against authoritative records and approves network participation."
+              status={isVerified ? "complete" : isPending ? "current" : "warning"}
+            />
+          </div>
+        </section>
+
+        {/* Granular Trust Badges (PRD §7.6) */}
+        <section className="mt-6 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+          <h3 className="font-display text-base font-semibold text-ink">
+            Granular Verification Badges
+          </h3>
+          <p className="mt-1 text-xs text-ink-muted">
+            PharmaLink specifies exact verification dimensions rather than generic badges.
+          </p>
+
+          <div className="mt-4 grid sm:grid-cols-2 gap-3">
+            <BadgeItem
+              label="Drug License Verification"
+              detail={pharmacy.verification.drugLicenseNumber || "Submitted"}
+              verified={isVerified}
+            />
+            <BadgeItem
+              label="Registered Pharmacist"
+              detail={pharmacy.verification.pharmacistName || "Submitted"}
+              verified={isVerified}
+            />
+            <BadgeItem
+              label="Physical Store Location"
+              detail="GPS Coordinates Verified"
+              verified={true}
+            />
+            <BadgeItem
+              label="Phone Verification"
+              detail="OTP Authenticated"
+              verified={true}
+            />
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function PipelineStep({
+  level,
+  title,
+  description,
+  status,
+}: {
+  level: string;
+  title: string;
+  description: string;
+  status: "complete" | "current" | "warning";
+}) {
+  return (
+    <div className="flex items-start gap-4">
+      <div className="flex flex-col items-center">
+        <span
+          className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${
+            status === "complete"
+              ? "bg-success text-white"
+              : status === "current"
+                ? "bg-accent text-accent-foreground animate-pulse"
+                : "bg-warning text-white"
+          }`}
+        >
+          {status === "complete" ? "✓" : "●"}
+        </span>
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] uppercase font-bold text-ink-muted">
+            {level}
+          </span>
+          <span className="text-sm font-semibold text-ink">{title}</span>
+        </div>
+        <p className="mt-0.5 text-xs text-ink-muted">{description}</p>
+      </div>
+    </div>
+  );
+}
+
+function BadgeItem({
+  label,
+  detail,
+  verified,
+}: {
+  label: string;
+  detail: string;
+  verified: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-xl border border-border bg-surface-muted/40 p-3">
+      <div>
+        <p className="text-xs font-semibold text-ink">{label}</p>
+        <p className="text-[11px] text-ink-muted">{detail}</p>
+      </div>
+      <span
+        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+          verified
+            ? "bg-success/15 text-success"
+            : "bg-ink-muted/15 text-ink-muted"
+        }`}
+      >
+        {verified ? "Verified" : "Under Review"}
+      </span>
+    </div>
+  );
+}

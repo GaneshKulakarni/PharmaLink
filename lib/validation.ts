@@ -18,11 +18,16 @@ export const nameSchema = z
 
 export const roleSchema = z.enum(["patient", "pharmacy", "admin"]);
 
-/** Sign-in with name + phone. A new phone number creates the account. */
+export const otpSchema = z
+  .string()
+  .regex(/^\d{6}$/, "Enter a 6-digit OTP code");
+
+/** Sign-in with name + phone + OTP. A new phone number creates the account. */
 export const loginSchema = z.object({
-  name: nameSchema,
+  name: z.string().trim().max(120).optional(),
   phone: phoneSchema,
   role: roleSchema.default("patient"),
+  otp: z.string().regex(/^\d{6}$/).optional(),
 });
 
 export const medicineSearchSchema = z.object({

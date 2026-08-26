@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { phoneSchema } from "@/lib/validation";
+import { phoneSchema, otpSchema } from "@/lib/validation";
 import type { UserRole } from "@/models/User";
-import { AdminIcon, StoreIcon, UserIcon } from "@/components/icons";
+import { AdminIcon, StoreIcon, UserIcon, ShieldCheckIcon, ClockIcon } from "@/components/icons";
 
 const ROLE_OPTIONS: {
   value: UserRole;
@@ -17,22 +17,22 @@ const ROLE_OPTIONS: {
 }[] = [
   {
     value: "patient",
-    label: "I need medicines",
-    description: "Find and reserve medicines at nearby pharmacies.",
+    label: "Patient / Consumer",
+    description: "Search, compare, and reserve medicines at verified nearby pharmacies.",
     icon: UserIcon,
     tone: "primary",
   },
   {
     value: "pharmacy",
-    label: "I run a pharmacy",
-    description: "Respond to requests from patients near your store.",
+    label: "Pharmacy Owner",
+    description: "Onboard your store, verify license & pharmacist credentials, and fulfill orders.",
     icon: StoreIcon,
     tone: "accent",
   },
   {
     value: "admin",
-    label: "Admin / verifier",
-    description: "Verify pharmacies and manage the network.",
+    label: "Admin / Verifier",
+    description: "Review pharmacy documents, verify drug licenses, and maintain network trust.",
     icon: AdminIcon,
     tone: "muted",
   },
@@ -40,181 +40,292 @@ const ROLE_OPTIONS: {
 
 export default function LoginPage() {
   const router = useRouter();
+  const [step, setStep] = useState<"phone" | "otp">("phone");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<UserRole>("patient");
+  const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleSendOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
 
-    if (name.trim().length < 2) {
-      setError("Enter your full name.");
-      return;
-    }
     const phoneResult = phoneSchema.safeParse(phone);
     if (!phoneResult.success) {
-      setError("Enter a valid 10-digit mobile number.");
+      setError("Please enter a valid 10-digit Indian mobile number (e.g., 9876543210).");
+      return;
+    }
+
+    if (name.trim().length < 2) {
+      setError("Please enter your name.");
+      return;
+    }
+
+    setStep("otp");
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const otpResult = otpSchema.safeParse(otp);
+    if (!otpResult.success) {
+      setError("Enter a 6-digit OTP code (e.g. 123456).");
       return;
     }
 
     setLoading(true);
-    setError(null);
 
     try {
       const result = await signIn("credentials", {
+        phone: phone.trim(),
         name: name.trim(),
-        phone: phoneResult.data,
         role,
+        otp: otp.trim(),
         redirect: false,
       });
 
       if (!result || result.error) {
-        setError("Could not sign you in. Check your details and try again.");
+        setError("Authentication failed. Please check your credentials and try again.");
+        setLoading(false);
         return;
       }
 
-      // Role comes from the signed session (existing accounts keep their DB role).
-      const sessionResponse = await fetch("/api/auth/session");
-      const session = await sessionResponse.json().catch(() => null);
-      const sessionRole = session?.user?.role as UserRole | undefined;
+      // Read current session to determine routing
+      const sessionRes = await fetch("/api/auth/session");
+      const sessionData = await sessionRes.json().catch(() => null);
+      const userRole = sessionData?.user?.role as UserRole | undefined;
 
-      if (sessionRole === "pharmacy") router.push("/pharmacy");
-      else if (sessionRole === "admin") router.push("/admin");
-      else router.push("/dashboard");
+      if (userRole === "patient") {
+        router.push("/dashboard");
+      } else if (userRole === "admin") {
+        router.push("/admin");
+      } else if (userRole === "pharmacy") {
+        // Check pharmacy profile status
+        const profileRes = await fetch("/api/pharmacy/register");
+        const profileData = await profileRes.json().catch(() => null);
+        
+        if (!profileData?.data) {
+          router.push("/pharmacy/registration");
+        } else if (profileData.data.verificationStatus !== "verified") {
+          router.push("/pharmacy/verification");
+        } else {
+          router.push("/pharmacy");
+        }
+      } else {
+        router.push("/dashboard");
+      }
+
       router.refresh();
     } catch {
-      setError("Couldn't sign in. Try again.");
-    } finally {
+      setError("Network error while signing in. Please try again.");
       setLoading(false);
     }
   };
 
   return (
     <AuthShell
-      badge="Pilot access"
-      title="Sign in to PharmaLink"
-      subtitle="Enter your name and mobile number. New number? We'll create your account automatically."
+      badge="Verified Pharmacy Network"
+      title={step === "phone" ? "Sign in to PharmaLink" : "Verify Mobile Number"}
+      subtitle={
+        step === "phone"
+          ? "Enter your mobile number to receive a one-time passcode. New accounts are provisioned automatically."
+          : `We sent a 6-digit verification code to +91 ${phone}.`
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
-        <div>
-          <label
-            htmlFor="login-name"
-            className="mb-1.5 block text-sm font-medium text-ink"
-          >
-            Full name
-          </label>
-          <input
-            id="login-name"
-            type="text"
-            autoComplete="name"
-            placeholder="e.g. Aarav Sharma"
-            value={name}
-            disabled={loading}
-            onChange={(event) => setName(event.target.value)}
-            className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-base text-ink placeholder:text-ink-muted/60 transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:opacity-50"
-          />
-        </div>
+      {step === "phone" ? (
+        <form onSubmit={handleSendOtp} className="space-y-5">
+          <div>
+            <label
+              htmlFor="login-phone"
+              className="mb-1.5 block text-sm font-medium text-ink"
+            >
+              Mobile number
+            </label>
+            <div className="flex h-11 overflow-hidden rounded-lg border border-border bg-surface transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
+              <span className="flex items-center border-r border-border bg-surface-muted px-3 text-sm font-semibold text-ink-muted">
+                +91
+              </span>
+              <input
+                id="login-phone"
+                type="tel"
+                autoComplete="tel"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="9876543210"
+                value={phone}
+                disabled={loading}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                className="w-full px-3 text-base text-ink placeholder:text-ink-muted/60 focus:outline-none disabled:opacity-50"
+                required
+              />
+            </div>
+          </div>
 
-        <div>
-          <label
-            htmlFor="login-phone"
-            className="mb-1.5 block text-sm font-medium text-ink"
-          >
-            Mobile number
-          </label>
-          <div className="flex h-11 overflow-hidden rounded-lg border border-border bg-surface transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
-            <span className="flex items-center border-r border-border bg-surface-muted px-3 text-sm font-semibold text-ink-muted">
-              +91
-            </span>
+          <div>
+            <label
+              htmlFor="login-name"
+              className="mb-1.5 block text-sm font-medium text-ink"
+            >
+              Full name
+            </label>
             <input
-              id="login-phone"
-              type="tel"
-              autoComplete="tel"
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="9876543210"
-              value={phone}
+              id="login-name"
+              type="text"
+              autoComplete="name"
+              placeholder="e.g. Ramesh Kumar"
+              value={name}
               disabled={loading}
-              onChange={(event) =>
-                setPhone(event.target.value.replace(/\D/g, ""))
-              }
-              className="w-full px-3 text-base text-ink placeholder:text-ink-muted/60 focus:outline-none disabled:opacity-50"
+              onChange={(e) => setName(e.target.value)}
+              className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-base text-ink placeholder:text-ink-muted/60 transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:opacity-50"
+              required
             />
           </div>
-        </div>
 
-        <fieldset>
-          <legend className="mb-2 block text-sm font-medium text-ink">
-            I am joining as a…
-          </legend>
-          <div className="grid gap-2.5">
-            {ROLE_OPTIONS.map((option) => {
-              const selected = role === option.value;
-              const Icon = option.icon;
-              return (
-                <label
-                  key={option.value}
-                  className={`group flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all ${
-                    selected
-                      ? "border-primary bg-primary/5 shadow-sm shadow-primary/10"
-                      : "border-border bg-surface hover:border-primary/40"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="role"
-                    value={option.value}
-                    checked={selected}
-                    disabled={loading}
-                    onChange={() => setRole(option.value)}
-                    className="sr-only"
-                  />
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
+          <fieldset>
+            <legend className="mb-2 block text-sm font-medium text-ink">
+              Select your account role
+            </legend>
+            <div className="grid gap-2.5">
+              {ROLE_OPTIONS.map((option) => {
+                const selected = role === option.value;
+                const Icon = option.icon;
+                return (
+                  <label
+                    key={option.value}
+                    className={`group flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all ${
                       selected
-                        ? "bg-primary text-primary-foreground"
-                        : option.tone === "accent"
-                          ? "bg-accent/10 text-accent"
-                          : option.tone === "muted"
-                            ? "bg-ink-muted/10 text-ink-muted"
-                            : "bg-primary/10 text-primary"
+                        ? "border-primary bg-primary/5 shadow-sm shadow-primary/10"
+                        : "border-border bg-surface hover:border-primary/40"
                     }`}
                   >
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-ink">
-                      {option.label}
+                    <input
+                      type="radio"
+                      name="role"
+                      value={option.value}
+                      checked={selected}
+                      disabled={loading}
+                      onChange={() => setRole(option.value)}
+                      className="sr-only"
+                    />
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        selected
+                          ? "bg-primary text-primary-foreground"
+                          : option.tone === "accent"
+                            ? "bg-accent/10 text-accent"
+                            : option.tone === "muted"
+                              ? "bg-ink-muted/10 text-ink-muted"
+                              : "bg-primary/10 text-primary"
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" />
                     </span>
-                    <span className="mt-0.5 block text-xs text-ink-muted">
-                      {option.description}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-ink">
+                        {option.label}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        {option.description}
+                      </span>
                     </span>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
 
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={loading || phone.length < 10}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-base font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60"
           >
-            {error}
-          </p>
-        ) : null}
+            Send Verification Code →
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={handleVerifyOtp} className="space-y-5">
+          {/* Test mode banner */}
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-primary">
+            <p className="font-semibold flex items-center gap-1.5">
+              <ShieldCheckIcon className="h-4 w-4" />
+              Testing Mode Active
+            </p>
+            <p className="mt-1 text-ink-muted">
+              Enter any 6-digit number (e.g. <strong className="text-ink">123456</strong> or <strong className="text-ink">999999</strong>) to authenticate instantly.
+            </p>
+          </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-base font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60"
-        >
-          {loading ? "Signing in…" : "Continue"}
-        </button>
-      </form>
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label
+                htmlFor="login-otp"
+                className="block text-sm font-medium text-ink"
+              >
+                6-digit OTP
+              </label>
+              <button
+                type="button"
+                onClick={() => setStep("phone")}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                Change number
+              </button>
+            </div>
+            <input
+              id="login-otp"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              placeholder="123456"
+              value={otp}
+              disabled={loading}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+              className="font-mono h-12 w-full rounded-lg border border-border bg-surface px-3 text-center text-2xl font-bold tracking-[0.4em] text-ink transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:opacity-50"
+              required
+            />
+          </div>
+
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+            >
+              {error}
+            </p>
+          ) : null}
+
+          <div className="space-y-2">
+            <button
+              type="submit"
+              disabled={loading || otp.length !== 6}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-base font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60"
+            >
+              {loading ? "Verifying…" : "Verify & Sign In"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStep("phone")}
+              className="inline-flex w-full items-center justify-center py-2 text-xs font-medium text-ink-muted hover:text-ink"
+            >
+              ← Back to mobile entry
+            </button>
+          </div>
+        </form>
+      )}
     </AuthShell>
   );
 }
