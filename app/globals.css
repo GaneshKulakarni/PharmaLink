@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -56,3 +58,41 @@
     text-wrap: balance;
   }
 }
+
+/* Stitch design utilities */
+.font-editorial {
+  font-family: 'Instrument Serif', Georgia, serif;
+  letter-spacing: -0.02em;
+}
+
+.radar-ring {
+  border: 1px solid rgba(16, 185, 129, 0.24);
+  position: absolute;
+  border-radius: 9999px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.badge-glass-dark {
+  background: rgba(4, 42, 32, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+}
+
+.badge-glass-light {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(229, 231, 235, 0.9);
+}
+
+.glow-aura-emerald {
+  box-shadow: 0 20px 60px -15px rgba(16, 185, 129, 0.25);
+}
+
+.glow-aura-teal {
+  box-shadow: 0 25px 70px -18px rgba(6, 78, 59, 0.35);
+}
+
