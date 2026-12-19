@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole, serverError } from "@/lib/api";
 import { connectDb } from "@/lib/db";
+import { Types } from "mongoose";
 import { Pharmacy } from "@/models/Pharmacy";
 import { VerificationAudit } from "@/models/VerificationAudit";
 
@@ -43,7 +44,7 @@ export async function POST(
     pharmacy.verification.status = "needs_more_information";
     pharmacy.verification.accountIdentityStatus = "needs_review";
     pharmacy.verification.adminNotes = parsed.data.notes;
-    pharmacy.verification.reviewedBy = user.id as any;
+    pharmacy.verification.reviewedBy = new Types.ObjectId(user.id);
     pharmacy.verification.reviewedAt = new Date();
 
     await pharmacy.save();

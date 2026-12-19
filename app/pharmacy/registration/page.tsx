@@ -9,7 +9,6 @@ import {
   ShieldCheckIcon,
   PinIcon,
   CheckSealIcon,
-  ClockIcon,
 } from "@/components/icons";
 
 // Leaflet map must be loaded client-side only

@@ -7,6 +7,7 @@ import { Pharmacy } from "@/models/Pharmacy";
 import { Order } from "@/models/Order";
 import { haversineDistanceKm } from "@/lib/geospatial";
 import { computeMatchScore } from "@/lib/matching";
+import { AVAILABILITY_FRESH_MINUTES } from "@/lib/constants";
 
 interface RouteContext {
   params: { id: string };
@@ -63,20 +64,40 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
               )
             : null;
 
+        const freshUntil = response.respondedAt
+          ? new Date(
+              response.respondedAt.getTime() +
+                AVAILABILITY_FRESH_MINUTES * 60 * 1000
+            )
+          : null;
+        const items = response.itemsAvailable.map((item) => ({
+          medicineId: item.medicineId.toString(),
+          available: item.available,
+          availableQuantity: item.availableQuantity ?? null,
+        }));
         return {
           id: response._id.toString(),
           pharmacyId: pharmacy._id.toString(),
+          // Both names kept: `pharmacyName` (canonical) + `storeName` alias
+          // the live-matching UI was written against.
           pharmacyName: pharmacy.storeName,
+          storeName: pharmacy.storeName,
           address: pharmacy.address,
+          latitude: pharmacy.location.coordinates[1],
+          longitude: pharmacy.location.coordinates[0],
           distanceKm: Math.round(distanceKm * 10) / 10,
           reliabilityScore: pharmacy.reliabilityScore,
-          itemsAvailable: response.itemsAvailable.map((item) => ({
-            medicineId: item.medicineId.toString(),
-            available: item.available,
-          })),
+          confirmationAccuracy: pharmacy.confirmationAccuracy,
+          itemsAvailable: items,
+          items,
           fulfillmentPercent: response.fulfillmentPercent,
           status: response.status,
           respondedAt: response.respondedAt?.toISOString() ?? null,
+          // Time-bound availability (PRD §10.1).
+          availabilityConfirmedAt: response.respondedAt?.toISOString() ?? null,
+          freshUntil: freshUntil?.toISOString() ?? null,
+          isStale: freshUntil ? freshUntil.getTime() < Date.now() : false,
+          responseSeconds,
           matchScore: computeMatchScore({
             fulfillmentPercent: response.fulfillmentPercent,
             distanceKm,
@@ -94,8 +115,14 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
         return a.distanceKm - b.distanceKm;
       });
 
-    const order = request.status === "confirmed"
-      ? await Order.findOne({ requestId: request._id }).lean()
+    const order =
+      request.status === "confirmed" || request.status === "fulfilled"
+        ? await Order.findOne({ requestId: request._id }).lean()
+        : null;
+    const orderPharmacy = order
+      ? await Pharmacy.findById(order.pharmacyId)
+          .select("storeName address location")
+          .lean()
       : null;
 
     return NextResponse.json({
@@ -123,8 +150,13 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
           ? {
               id: order._id.toString(),
               pharmacyId: order.pharmacyId.toString(),
+              pharmacyName: orderPharmacy?.storeName ?? null,
+              address: orderPharmacy?.address ?? null,
+              latitude: orderPharmacy?.location.coordinates[1] ?? null,
+              longitude: orderPharmacy?.location.coordinates[0] ?? null,
               pickupCode: order.pickupCode,
               status: order.status,
+              reservationExpiresAt: order.reservationExpiresAt.toISOString(),
             }
           : null,
         responses: enriched,
@@ -154,19 +186,33 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: "Access denied." }, { status: 403 });
     }
 
-    if (!["broadcasting", "matched"].includes(request.status)) {
+    if (!["broadcasting", "matched", "confirmed"].includes(request.status)) {
       return NextResponse.json(
         { error: `A ${request.status} request cannot be cancelled.` },
         { status: 409 }
       );
     }
 
+    const wasConfirmed = request.status === "confirmed";
     request.status = "cancelled";
     await request.save();
     await Response.updateMany(
       { requestId: request._id, status: { $in: ["pending", "sent"] } },
       { $set: { status: "released" } }
     );
+
+    if (wasConfirmed) {
+      // Release the reservation lock: cancel the live order and free the
+      // confirmed response so the stock returns to general availability.
+      await Order.updateMany(
+        { requestId: request._id, status: "awaiting_pickup" },
+        { $set: { status: "cancelled" } }
+      );
+      await Response.updateMany(
+        { requestId: request._id, status: "confirmed" },
+        { $set: { status: "released" } }
+      );
+    }
 
     return NextResponse.json({ data: { id: request._id.toString(), status: "cancelled" } });
   } catch (error) {

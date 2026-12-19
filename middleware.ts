@@ -35,7 +35,8 @@ export default withAuth(
         const isProtected =
           pathname.startsWith("/pharmacy") ||
           pathname.startsWith("/admin") ||
-          pathname.startsWith("/dashboard");
+          pathname.startsWith("/dashboard") ||
+          pathname.startsWith("/notifications");
         if (!isProtected) return true;
         return Boolean(token);
       },

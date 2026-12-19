@@ -2,8 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole, serverError } from "@/lib/api";
 import { connectDb } from "@/lib/db";
+import { uploadedFileUrlSchema } from "@/lib/validation";
 import { Pharmacy } from "@/models/Pharmacy";
 import { VerificationAudit } from "@/models/VerificationAudit";
+import {
+  runVerificationChecks,
+  suggestedIdentityStatus,
+} from "@/lib/verification-checks";
 
 const registerSchema = z.object({
   storeName: z.string().min(2).max(160).trim(),
@@ -19,12 +24,12 @@ const registerSchema = z.object({
     })
     .optional(),
   drugLicenseNumber: z.string().min(1).max(100).trim().optional(),
-  drugLicenseDocumentUrl: z.string().url().optional(),
+  drugLicenseDocumentUrl: uploadedFileUrlSchema.optional(),
   drugLicenseExpiry: z.string().optional(), // ISO date string
   pharmacistName: z.string().min(1).max(120).trim().optional(),
   pharmacistRegistrationNumber: z.string().min(1).max(100).trim().optional(),
-  pharmacistDocumentUrl: z.string().url().optional(),
-  storePhotoUrls: z.array(z.string().url()).max(5).optional(),
+  pharmacistDocumentUrl: uploadedFileUrlSchema.optional(),
+  storePhotoUrls: z.array(uploadedFileUrlSchema).max(5).optional(),
 });
 
 /**
@@ -102,6 +107,26 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // Automated consistency checks (§7.3) — flag identity mismatches for
+    // admin review rather than auto-rejecting (§7.4).
+    const checks = await runVerificationChecks({
+      pharmacyId: pharmacy._id.toString(),
+      userId: user.id,
+      storeName: data.storeName,
+      drugLicenseNumber: data.drugLicenseNumber,
+      drugLicenseDocumentUrl: data.drugLicenseDocumentUrl,
+      drugLicenseExpiry: data.drugLicenseExpiry,
+      pharmacistName: data.pharmacistName,
+      pharmacistRegistrationNumber: data.pharmacistRegistrationNumber,
+      pharmacistDocumentUrl: data.pharmacistDocumentUrl,
+      storePhotoUrls: data.storePhotoUrls ?? [],
+    });
+    const suggested = suggestedIdentityStatus(checks);
+    if (suggested !== "pending") {
+      pharmacy.verification.accountIdentityStatus = suggested;
+      await pharmacy.save();
+    }
+
     // Audit trail — record the initial submission.
     if (hasDocuments) {
       await VerificationAudit.create({
@@ -118,6 +143,7 @@ export async function POST(req: NextRequest) {
           id: pharmacy._id.toString(),
           storeName: pharmacy.storeName,
           verificationStatus: pharmacy.verification.status,
+          checks,
         },
       },
       { status: 201 }
@@ -142,9 +168,24 @@ export async function GET() {
       return NextResponse.json({ data: null });
     }
 
+    const checks = await runVerificationChecks({
+      pharmacyId: pharmacy._id.toString(),
+      userId: user.id,
+      storeName: pharmacy.storeName,
+      drugLicenseNumber: pharmacy.verification.drugLicenseNumber,
+      drugLicenseDocumentUrl: pharmacy.verification.drugLicenseDocumentUrl,
+      drugLicenseExpiry: pharmacy.verification.drugLicenseExpiry,
+      pharmacistName: pharmacy.verification.pharmacistName,
+      pharmacistRegistrationNumber: pharmacy.verification.pharmacistRegistrationNumber,
+      pharmacistDocumentUrl: pharmacy.verification.pharmacistDocumentUrl,
+      storePhotoUrls: pharmacy.verification.storePhotoUrls ?? [],
+      accountIdentityStatus: pharmacy.verification.accountIdentityStatus,
+    });
+
     return NextResponse.json({
       data: {
         id: pharmacy._id.toString(),
+        checks,
         storeName: pharmacy.storeName,
         address: pharmacy.address,
         location: {

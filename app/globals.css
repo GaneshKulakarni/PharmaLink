@@ -96,3 +96,15 @@
   box-shadow: 0 25px 70px -18px rgba(6, 78, 59, 0.35);
 }
 
+/* Reduced motion (PRD §24/§27): honour the OS setting for all animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

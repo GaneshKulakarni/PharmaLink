@@ -8,8 +8,6 @@ import {
   ShieldCheckIcon,
   StoreIcon,
   CheckSealIcon,
-  ClockIcon,
-  UserIcon,
   PinIcon,
 } from "@/components/icons";
 
@@ -47,11 +45,26 @@ interface PharmacyRecord {
     notes: string | null;
     createdAt: string;
   }[];
+  checks?: { key: string; label: string; status: "pass" | "warn" | "fail"; detail: string }[];
   createdAt: string;
+}
+
+interface AdminStats {
+  totalRequests: number;
+  activeRequests: number;
+  verifiedPharmacies: number;
+  responseRatePercent: number;
+  fullFulfillmentRatePercent: number;
+  totalOrders: number;
+  reservationFulfillmentRatePercent: number;
+  mismatchRatePercent: number;
+  noResponseRatePercent: number;
+  averageResponseSeconds: number;
 }
 
 export default function AdminDashboardPage() {
   const [pharmacies, setPharmacies] = useState<PharmacyRecord[]>([]);
+  const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "pending" | "verified" | "action">("pending");
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
@@ -81,6 +94,22 @@ export default function AdminDashboardPage() {
     fetchPharmacies();
   }, [fetchPharmacies]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/stats");
+        const body = await res.json().catch(() => null);
+        if (!cancelled && res.ok && body?.data) setStats(body.data);
+      } catch {
+        // stats cards stay hidden on failure
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleApprove = async (pharmacyId: string, storeName: string) => {
     setActionInProgress(pharmacyId);
     setFeedback(null);
@@ -88,12 +117,34 @@ export default function AdminDashboardPage() {
       const res = await fetch(`/api/admin/pharmacies/${pharmacyId}/approve`, {
         method: "POST",
       });
+      const body = await res.json().catch(() => null);
       if (res.ok) {
         setFeedback(`✓ ${storeName} approved! Pharmacy is now Level 4 Verified & eligible for broadcasts.`);
         await fetchPharmacies();
+      } else {
+        setFeedback(body?.error ?? "Approval failed.");
       }
     } catch {
       setFeedback("Network error during approval.");
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleReverify = async (pharmacyId: string, storeName: string) => {
+    setActionInProgress(pharmacyId);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/pharmacies/${pharmacyId}/reverify`, { method: "POST" });
+      const body = await res.json().catch(() => null);
+      if (res.ok) {
+        setFeedback(`✓ ${storeName} re-verified and live again.`);
+        await fetchPharmacies();
+      } else {
+        setFeedback(body?.error ?? "Re-verification failed.");
+      }
+    } catch {
+      setFeedback("Network error during re-verification.");
     } finally {
       setActionInProgress(null);
     }
@@ -192,6 +243,22 @@ export default function AdminDashboardPage() {
           <StatCard label="Total In Network" value={pharmacies.length.toString()} tone="muted" />
         </div>
 
+        {stats ? (
+          <>
+            <h2 className="mt-8 font-display text-lg font-semibold text-ink">Pilot metrics (PRD §4.2)</h2>
+            <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <StatCard label="Requests responded" value={`${stats.responseRatePercent}%`} tone="success" />
+              <StatCard label="100% fulfillment answers" value={`${stats.fullFulfillmentRatePercent}%`} tone="muted" />
+              <StatCard label="Reservations fulfilled" value={`${stats.reservationFulfillmentRatePercent}%`} tone="success" />
+              <StatCard label="Mismatch rate" value={`${stats.mismatchRatePercent}%`} tone="accent" />
+              <StatCard label="No-response rate" value={`${stats.noResponseRatePercent}%`} tone="warning" />
+              <StatCard label="Avg. pharmacy response" value={stats.averageResponseSeconds > 0 ? `${Math.round(stats.averageResponseSeconds / 60)} min` : "—"} tone="muted" />
+              <StatCard label="Total requests" value={stats.totalRequests.toString()} tone="muted" />
+              <StatCard label="Live now" value={stats.activeRequests.toString()} tone="accent" />
+            </div>
+          </>
+        ) : null}
+
         {/* Tab Filters */}
         <div className="mt-8 flex flex-wrap gap-2 border-b border-border pb-3">
           <FilterTab
@@ -238,6 +305,7 @@ export default function AdminDashboardPage() {
               <PharmacyReviewCard
                 key={pharmacy.id}
                 pharmacy={pharmacy}
+                onReverify={() => handleReverify(pharmacy.id, pharmacy.storeName)}
                 onApprove={() => handleApprove(pharmacy.id, pharmacy.storeName)}
                 onRequestInfo={() =>
                   setModalData({
@@ -379,6 +447,7 @@ function FilterTab({
 function PharmacyReviewCard({
   pharmacy,
   onApprove,
+  onReverify,
   onRequestInfo,
   onReject,
   onSuspend,
@@ -386,6 +455,7 @@ function PharmacyReviewCard({
 }: {
   pharmacy: PharmacyRecord;
   onApprove: () => void;
+  onReverify: () => void;
   onRequestInfo: () => void;
   onReject: () => void;
   onSuspend: () => void;
@@ -421,7 +491,17 @@ function PharmacyReviewCard({
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
-          {!isVerified ? (
+          {["suspended", "expired"].includes(pharmacy.verificationStatus) ? (
+            <button
+              type="button"
+              onClick={onReverify}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-success px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-success/90 disabled:opacity-50"
+            >
+              <CheckSealIcon className="h-4 w-4" />
+              Re-verify (restore)
+            </button>
+          ) : !isVerified ? (
             <>
               <button
                 type="button"
@@ -559,23 +639,41 @@ function PharmacyReviewCard({
           <p className="font-mono text-[10px] uppercase font-bold text-success tracking-wider">
             Automated Consistency Report
           </p>
-          <ul className="space-y-1.5 text-xs text-ink-muted">
-            <li className="flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${pharmacy.verification.drugLicenseNumber ? "bg-success" : "bg-warning"}`} />
-              <span>License pattern format: Valid</span>
-            </li>
-            <li className="flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${hasLicenseDoc && hasPharmacistDoc ? "bg-success" : "bg-warning"}`} />
-              <span>Certificates uploaded: {hasLicenseDoc && hasPharmacistDoc ? "2 of 2 attached" : "Incomplete"}</span>
-            </li>
-            <li className="flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${isNameMatch ? "bg-success" : "bg-accent"}`} />
-              <span>
-                Account / Pharmacist Match:{" "}
-                {isNameMatch ? "Direct owner match" : "Authorized Representative / Pharmacist distinct (PRD §7.4)"}
-              </span>
-            </li>
-          </ul>
+          {pharmacy.checks && pharmacy.checks.length > 0 ? (
+            <ul className="space-y-1.5 text-xs text-ink-muted">
+              {pharmacy.checks.map((check) => (
+                <li key={check.key} className="flex items-start gap-1.5" title={check.detail}>
+                  <span
+                    className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                      check.status === "pass" ? "bg-success" : check.status === "fail" ? "bg-danger" : "bg-warning"
+                    }`}
+                  />
+                  <span>
+                    <span className="font-semibold text-ink">{check.label}:</span>{" "}
+                    {check.status === "pass" ? "OK" : check.status === "fail" ? "Failed" : "Review"} — {check.detail}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="space-y-1.5 text-xs text-ink-muted">
+              <li className="flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${pharmacy.verification.drugLicenseNumber ? "bg-success" : "bg-warning"}`} />
+                <span>License pattern format: Valid</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${hasLicenseDoc && hasPharmacistDoc ? "bg-success" : "bg-warning"}`} />
+                <span>Certificates uploaded: {hasLicenseDoc && hasPharmacistDoc ? "2 of 2 attached" : "Incomplete"}</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${isNameMatch ? "bg-success" : "bg-accent"}`} />
+                <span>
+                  Account / Pharmacist Match:{" "}
+                  {isNameMatch ? "Direct owner match" : "Authorized Representative / Pharmacist distinct (PRD §7.4)"}
+                </span>
+              </li>
+            </ul>
+          )}
 
           {pharmacy.verification.adminNotes && (
             <div className="rounded-lg bg-warning/10 border border-warning/30 p-2.5 text-xs text-ink">

@@ -28,6 +28,7 @@ export default async function PharmacyOrdersPage() {
         role={session?.user?.role}
         navItems={[
           { href: "/pharmacy", label: "Incoming requests" },
+          { href: "/pharmacy/inventory", label: "Inventory" },
           { href: "/pharmacy/orders", label: "Active pickups" },
         ]}
       />

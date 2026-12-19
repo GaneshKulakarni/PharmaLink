@@ -71,6 +71,27 @@ export function PharmacyOrders() {
     return () => window.clearInterval(interval);
   }, [refresh]);
 
+  const cancelOrder = async (orderId: string) => {
+    if (!window.confirm("Cancel this reservation? The patient will be notified and stock released.")) return;
+    setError(null);
+    try {
+      const response = await fetch(`/api/pharmacy/orders/${orderId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        setError(body?.error ?? "Could not cancel the reservation.");
+        return;
+      }
+      setFeedback("Reservation cancelled. Patient notified.");
+      await refresh();
+    } catch {
+      setError("Network error while cancelling. Try again.");
+    }
+  };
+
   const verify = async (outcome: "fulfilled" | "mismatched") => {
     if (!/^\d{4,6}$/.test(code.trim())) {
       setError("Enter the 4–6 digit pickup code from the patient.");
@@ -230,7 +251,7 @@ export function PharmacyOrders() {
         ) : (
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {active.map((order) => (
-              <OrderCard key={order.id} order={order} />
+              <OrderCard key={order.id} order={order} onCancel={() => void cancelOrder(order.id)} />
             ))}
           </ul>
         )}
@@ -295,7 +316,7 @@ function Stat({
   );
 }
 
-function OrderCard({ order }: { order: OrderDTO }) {
+function OrderCard({ order, onCancel }: { order: OrderDTO; onCancel: () => void }) {
   const expires = new Date(order.reservationExpiresAt);
   const minutesLeft = Math.max(0, Math.floor((expires.getTime() - Date.now()) / 60_000));
   return (
@@ -325,6 +346,13 @@ function OrderCard({ order }: { order: OrderDTO }) {
           </li>
         ) : null}
       </ul>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="mt-3 rounded-lg border border-danger/30 px-3 py-1.5 text-xs font-semibold text-danger transition hover:bg-danger/5"
+      >
+        Cancel reservation
+      </button>
     </li>
   );
 }

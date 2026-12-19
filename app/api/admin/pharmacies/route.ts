@@ -1,17 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { requireRole, serverError } from "@/lib/api";
 import { connectDb } from "@/lib/db";
 import { Pharmacy } from "@/models/Pharmacy";
 import { User } from "@/models/User";
 import { VerificationAudit } from "@/models/VerificationAudit";
+import { runVerificationChecks } from "@/lib/verification-checks";
 
 /**
  * GET /api/admin/pharmacies
  * Lists all pharmacies in the system with their owner details, verification
  * documents, automated consistency signals, and verification audit history.
  */
-export async function GET(req: NextRequest) {
-  const { user, error } = await requireRole(["admin"]);
+export async function GET() {
+  const { error } = await requireRole(["admin"]);
   if (error) return error;
 
   try {
@@ -42,11 +43,26 @@ export async function GET(req: NextRequest) {
       auditsByPharmacyId.get(pid)!.push(audit);
     }
 
-    const data = pharmacies.map((p) => {
+    const data = await Promise.all(
+      pharmacies.map(async (p) => {
       const owner = userById.get(p.userId.toString());
       const pharmacyAudits = auditsByPharmacyId.get(p._id.toString()) ?? [];
+      const checks = await runVerificationChecks({
+        pharmacyId: p._id.toString(),
+        userId: p.userId.toString(),
+        storeName: p.storeName,
+        drugLicenseNumber: p.verification?.drugLicenseNumber,
+        drugLicenseDocumentUrl: p.verification?.drugLicenseDocumentUrl,
+        drugLicenseExpiry: p.verification?.drugLicenseExpiry,
+        pharmacistName: p.verification?.pharmacistName,
+        pharmacistRegistrationNumber: p.verification?.pharmacistRegistrationNumber,
+        pharmacistDocumentUrl: p.verification?.pharmacistDocumentUrl,
+        storePhotoUrls: p.verification?.storePhotoUrls ?? [],
+        accountIdentityStatus: p.verification?.accountIdentityStatus,
+      }).catch(() => [] as Awaited<ReturnType<typeof runVerificationChecks>>);
 
       return {
+        checks,
         id: p._id.toString(),
         storeName: p.storeName,
         address: p.address,
@@ -87,7 +103,8 @@ export async function GET(req: NextRequest) {
         })),
         createdAt: p.createdAt.toISOString(),
       };
-    });
+      })
+    );
 
     return NextResponse.json({ data });
   } catch (err) {

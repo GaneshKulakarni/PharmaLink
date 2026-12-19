@@ -4,14 +4,14 @@ import { saveUpload, UploadError } from "@/lib/upload";
 
 /**
  * POST /api/upload (multipart/form-data, field: "file")
- * Uploads a prescription image for the Rx gate (PRD §15).
+ * Uploads a prescription/document for the Rx gate (PRD §15).
  *
- * MVP: files are stored under public/uploads/prescriptions for a local
- * demo. Production must use a private bucket + signed expiring URLs
- * (PRD §16) — the caller (request wizard) keeps only the returned URLs.
+ * Files go to private storage owned by the signed-in user and are served
+ * only through the authenticated /api/files route (PRD §16) — the caller
+ * (request wizard / pharmacy registration) keeps only the returned URL.
  */
 export async function POST(req: NextRequest) {
-  const { error } = await requireRole(["patient", "pharmacy", "admin"]);
+  const { user, error } = await requireRole(["patient", "pharmacy", "admin"]);
   if (error) return error;
 
   try {
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
       ? (kind as "prescriptions" | "documents" | "store-photos")
       : "documents";
 
-    const url = await saveUpload(file, validKind);
+    const url = await saveUpload(file, validKind, user.id);
     return NextResponse.json({ data: { url } }, { status: 201 });
   } catch (uploadError) {
     if (uploadError instanceof UploadError) {

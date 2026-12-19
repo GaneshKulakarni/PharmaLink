@@ -10,7 +10,6 @@ import {
   StoreIcon,
   CheckSealIcon,
   ClockIcon,
-  SparkIcon,
 } from "@/components/icons";
 
 interface PharmacyProfile {
@@ -28,12 +27,69 @@ interface PharmacyProfile {
   };
   reliabilityScore: number;
   confirmationAccuracy: number;
+  checks?: { key: string; label: string; status: "pass" | "warn" | "fail"; detail: string }[];
 }
 
 export default function PharmacyVerificationPage() {
   const [pharmacy, setPharmacy] = useState<PharmacyProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Resubmission form (admin requested more information)
+  const [resubmitLicense, setResubmitLicense] = useState("");
+  const [resubmitPharmacistName, setResubmitPharmacistName] = useState("");
+  const [resubmitPharmacistReg, setResubmitPharmacistReg] = useState("");
+  const [resubmitLicenseUrl, setResubmitLicenseUrl] = useState("");
+  const [resubmitPharmacistUrl, setResubmitPharmacistUrl] = useState("");
+  const [resubmitting, setResubmitting] = useState(false);
+  const [resubmitDone, setResubmitDone] = useState(false);
+
+  const uploadResubmitFile = async (file: File, field: "license" | "pharmacist") => {
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("kind", "documents");
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data?.url) {
+        setError(body?.error ?? "Upload failed.");
+        return;
+      }
+      if (field === "license") setResubmitLicenseUrl(body.data.url);
+      else setResubmitPharmacistUrl(body.data.url);
+    } catch {
+      setError("Network error during upload.");
+    }
+  };
+
+  const handleResubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/pharmacy/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          drugLicenseNumber: resubmitLicense.trim() || undefined,
+          drugLicenseDocumentUrl: resubmitLicenseUrl || undefined,
+          pharmacistName: resubmitPharmacistName.trim() || undefined,
+          pharmacistRegistrationNumber: resubmitPharmacistReg.trim() || undefined,
+          pharmacistDocumentUrl: resubmitPharmacistUrl || undefined,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(body?.error ?? "Could not resubmit documents.");
+        return;
+      }
+      setResubmitDone(true);
+      await fetchProfile();
+    } catch {
+      setError("Network error while resubmitting.");
+    } finally {
+      setResubmitting(false);
+    }
+  };
 
   const fetchProfile = async () => {
     try {
@@ -136,6 +192,12 @@ export default function PharmacyVerificationPage() {
           )}
         </div>
 
+        {error ? (
+          <p role="alert" className="mt-6 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+
         {/* Status Alert Banner */}
         <div className="mt-6">
           {isVerified ? (
@@ -205,19 +267,116 @@ export default function PharmacyVerificationPage() {
                       &ldquo;{pharmacy.verification.adminNotes}&rdquo;
                     </blockquote>
                   )}
-                  <div className="mt-4">
-                    <Link
-                      href="/pharmacy/registration"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-warning px-4 py-2 text-xs font-semibold text-white"
-                    >
-                      Update Registration & Documents →
-                    </Link>
-                  </div>
+                  <p className="mt-3 text-xs text-ink-muted">
+                    Use the resubmission form below — your profile already exists, so registration
+                    would reject a duplicate. Resubmitting moves you back into the admin queue.
+                  </p>
                 </div>
               </div>
             </div>
           ) : null}
         </div>
+
+        {needsInfo ? (
+          <section className="mt-8 rounded-2xl border border-warning/30 bg-surface p-6 shadow-sm">
+            <h3 className="font-display text-base font-semibold text-ink">Resubmit documents</h3>
+            <p className="mt-1 text-xs text-ink-muted">
+              Update whatever the admin asked for. Leave fields blank to keep the current values.
+            </p>
+            <form onSubmit={handleResubmit} className="mt-4 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-ink">
+                  Drug license number
+                  <input
+                    value={resubmitLicense}
+                    onChange={(e) => setResubmitLicense(e.target.value)}
+                    placeholder={pharmacy.verification.drugLicenseNumber || "e.g. DL-HYD-220114"}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm focus:border-warning focus:ring-2 focus:ring-warning/30 focus:outline-none"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-ink">
+                  Registered pharmacist name
+                  <input
+                    value={resubmitPharmacistName}
+                    onChange={(e) => setResubmitPharmacistName(e.target.value)}
+                    placeholder={pharmacy.verification.pharmacistName || "e.g. Suresh Kumar"}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm focus:border-warning focus:ring-2 focus:ring-warning/30 focus:outline-none"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-ink">
+                  Pharmacist registration number
+                  <input
+                    value={resubmitPharmacistReg}
+                    onChange={(e) => setResubmitPharmacistReg(e.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm focus:border-warning focus:ring-2 focus:ring-warning/30 focus:outline-none"
+                  />
+                </label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-ink">
+                  License document (optional)
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void uploadResubmitFile(f, "license");
+                    }}
+                    className="mt-1.5 block w-full text-xs text-ink-muted file:mr-3 file:rounded-lg file:border-0 file:bg-warning file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                  />
+                  {resubmitLicenseUrl ? <span className="mt-1 block text-success">Attached ✓</span> : null}
+                </label>
+                <label className="block text-xs font-medium text-ink">
+                  Pharmacist certificate (optional)
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void uploadResubmitFile(f, "pharmacist");
+                    }}
+                    className="mt-1.5 block w-full text-xs text-ink-muted file:mr-3 file:rounded-lg file:border-0 file:bg-warning file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                  />
+                  {resubmitPharmacistUrl ? <span className="mt-1 block text-success">Attached ✓</span> : null}
+                </label>
+              </div>
+              {resubmitDone ? (
+                <p className="text-sm text-success">Resubmitted — your application is back in the admin queue.</p>
+              ) : null}
+              <button
+                type="submit"
+                disabled={resubmitting}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-warning px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+              >
+                {resubmitting ? "Resubmitting…" : "Resubmit for verification →"}
+              </button>
+            </form>
+          </section>
+        ) : null}
+
+        {pharmacy.checks && pharmacy.checks.length > 0 ? (
+          <section className="mt-8 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <h3 className="font-display text-base font-semibold text-ink">Automated consistency checks</h3>
+            <p className="mt-1 text-xs text-ink-muted">
+              Field/document checks that assist our admins — they don&apos;t certify documents as legally genuine.
+            </p>
+            <ul className="mt-4 space-y-2">
+              {pharmacy.checks.map((check) => (
+                <li key={check.key} className="flex items-start gap-2.5 text-sm">
+                  <span
+                    className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
+                      check.status === "pass" ? "bg-success" : check.status === "fail" ? "bg-danger" : "bg-warning"
+                    }`}
+                  />
+                  <span>
+                    <span className="font-semibold text-ink">{check.label}:</span>{" "}
+                    <span className="text-ink-muted">{check.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {/* 4-Level Pipeline Progression */}
         <section className="mt-8 rounded-2xl border border-border bg-surface p-6 shadow-sm">

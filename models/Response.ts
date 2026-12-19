@@ -6,6 +6,8 @@ export type ResponseStatus = (typeof RESPONSE_STATUSES)[number];
 export interface IResponseItem {
   medicineId: Types.ObjectId;
   available: boolean;
+  /** Partial availability: units actually confirmable (absent = full requested qty). */
+  availableQuantity?: number;
 }
 
 export interface IResponse {
@@ -42,6 +44,7 @@ const responseSchema = new Schema<IResponse>(
           required: true,
         },
         available: { type: Boolean, required: true },
+        availableQuantity: { type: Number, min: 0 },
       },
     ],
     fulfillmentPercent: { type: Number, default: 0, min: 0, max: 100 },

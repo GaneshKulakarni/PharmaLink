@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -17,7 +16,6 @@ import {
 interface LiveMatchingProps {
   requestId: string;
   pickupBy: string;
-  initialStatus: string;
 }
 
 interface Item {
@@ -29,13 +27,19 @@ interface Item {
 interface ResponseDTO {
   pharmacyId: string;
   storeName: string;
-  status: "pending" | "sent" | "expired" | "confirmed" | "rejected";
+  pharmacyName?: string;
+  status: "pending" | "sent" | "expired" | "confirmed" | "rejected" | "released";
   fulfillmentPercent: number;
   distanceKm: number;
-  responseSeconds: number;
+  responseSeconds: number | null;
   reliabilityScore: number;
   confirmationAccuracy: number;
-  items: { medicineId: string; available: boolean }[];
+  latitude?: number;
+  longitude?: number;
+  availabilityConfirmedAt: string | null;
+  freshUntil: string | null;
+  isStale: boolean;
+  items: { medicineId: string; available: boolean; availableQuantity?: number | null }[];
 }
 
 interface RequestDTO {
@@ -53,8 +57,13 @@ interface RequestDTO {
   order: {
     id: string;
     pharmacyId: string;
+    pharmacyName: string | null;
+    address: string | null;
+    latitude: number | null;
+    longitude: number | null;
     pickupCode: string;
     status: string;
+    reservationExpiresAt?: string;
   } | null;
   responses: ResponseDTO[];
 }
@@ -95,7 +104,6 @@ function useCountdown(target: string): {
 export function LiveMatching({
   requestId,
   pickupBy,
-  initialStatus,
 }: LiveMatchingProps) {
   const [data, setData] = useState<RequestDTO | null>(null);
   const [loading, setLoading] = useState(true);
@@ -133,6 +141,49 @@ export function LiveMatching({
   }, [fetchData]);
 
   const countdown = useCountdown(pickupBy);
+
+  const [patientActionBusy, setPatientActionBusy] = useState<string | null>(null);
+  const [patientActionError, setPatientActionError] = useState<string | null>(null);
+
+  const cancelRequest = async () => {
+    setPatientActionBusy("cancel");
+    setPatientActionError(null);
+    try {
+      const response = await fetch(`/api/requests/${requestId}/cancel`, { method: "POST" });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        setPatientActionError(body?.error ?? "Could not cancel this request.");
+        return;
+      }
+      await fetchData();
+    } catch {
+      setPatientActionError("Network error while cancelling. Try again.");
+    } finally {
+      setPatientActionBusy(null);
+    }
+  };
+
+  const reportMismatch = async (orderId: string) => {
+    setPatientActionBusy("report");
+    setPatientActionError(null);
+    try {
+      const response = await fetch("/api/orders/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        setPatientActionError(body?.error ?? "Could not report the mismatch.");
+        return;
+      }
+      await fetchData();
+    } catch {
+      setPatientActionError("Network error while reporting. Try again.");
+    } finally {
+      setPatientActionBusy(null);
+    }
+  };
 
   const confirm = async (pharmacyId: string) => {
     if (!data) return;
@@ -262,9 +313,33 @@ export function LiveMatching({
         ) : null}
       </div>
 
+      {patientActionError ? (
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+          {patientActionError}
+        </p>
+      ) : null}
+
+      {live && !data.order ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => void cancelRequest()}
+            disabled={patientActionBusy === "cancel"}
+            className="rounded-lg border border-danger/30 px-3.5 py-2 text-sm font-semibold text-danger transition hover:bg-danger/5 disabled:opacity-60"
+          >
+            {patientActionBusy === "cancel" ? "Cancelling…" : "Cancel request"}
+          </button>
+        </div>
+      ) : null}
+
       {/* Confirmed / pickup code panel */}
       {data.order ? (
-        <PickupCodePanel order={data.order} />
+        <PickupCodePanel
+          order={data.order}
+          busy={patientActionBusy}
+          onReportMismatch={() => void reportMismatch(data.order!.id)}
+          onCancelReservation={() => void cancelRequest()}
+        />
       ) : null}
 
       {/* Responses */}
@@ -325,9 +400,30 @@ export function LiveMatching({
 
 function PickupCodePanel({
   order,
+  busy,
+  onReportMismatch,
+  onCancelReservation,
 }: {
-  order: { id: string; pharmacyId: string; pickupCode: string; status: string };
+  order: {
+    id: string;
+    pharmacyId: string;
+    pharmacyName: string | null;
+    address: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    pickupCode: string;
+    status: string;
+  };
+  busy: string | null;
+  onReportMismatch: () => void;
+  onCancelReservation: () => void;
 }) {
+  const directionsUrl =
+    order.latitude != null && order.longitude != null
+      ? `https://www.google.com/maps/dir/?api=1&destination=${order.latitude},${order.longitude}`
+      : order.address
+        ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address)}`
+        : null;
   return (
     <div className="relative overflow-hidden rounded-2xl border border-primary/40 bg-primary p-6 text-primary-foreground shadow-xl shadow-primary/20">
       <div
@@ -361,6 +457,48 @@ function PickupCodePanel({
           </p>
         </div>
       </div>
+
+      {order.pharmacyName || directionsUrl || order.status === "awaiting_pickup" ? (
+        <div className="relative mt-4 flex flex-wrap items-center gap-2 border-t border-primary-foreground/20 pt-4">
+          {order.pharmacyName ? (
+            <span className="text-sm text-primary-foreground/85">
+              {order.pharmacyName}
+              {order.address ? ` · ${order.address}` : ""}
+            </span>
+          ) : null}
+          <span className="flex-1" />
+          {directionsUrl ? (
+            <a
+              href={directionsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg bg-primary-foreground px-3.5 py-2 text-sm font-semibold text-primary transition hover:opacity-90"
+            >
+              Get directions
+            </a>
+          ) : null}
+          {order.status === "awaiting_pickup" ? (
+            <>
+              <button
+                type="button"
+                onClick={onReportMismatch}
+                disabled={busy !== null}
+                className="rounded-lg border border-primary-foreground/40 px-3.5 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary-foreground/10 disabled:opacity-60"
+              >
+                {busy === "report" ? "Reporting…" : "Report stock mismatch"}
+              </button>
+              <button
+                type="button"
+                onClick={onCancelReservation}
+                disabled={busy !== null}
+                className="rounded-lg border border-primary-foreground/40 px-3.5 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary-foreground/10 disabled:opacity-60"
+              >
+                {busy === "cancel" ? "Cancelling…" : "Cancel reservation"}
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -414,12 +552,35 @@ function ResponseCard({
             <p className="font-semibold text-ink">{response.storeName}</p>
             <p className="mt-0.5 text-xs text-ink-muted">
               {response.status === "sent"
-                ? `Responded in ${response.responseSeconds}s`
+                ? response.responseSeconds != null
+                  ? `Responded in ${response.responseSeconds}s`
+                  : "Responded"
                 : response.status === "pending"
                   ? "Pending"
                   : response.status}
               {response.distanceKm ? ` · ${response.distanceKm.toFixed(1)} km` : ""}
             </p>
+            {response.availabilityConfirmedAt ? (
+              <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-muted">
+                <ClockIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                Availability confirmed at{" "}
+                {new Date(response.availabilityConfirmedAt).toLocaleTimeString("en-IN", {
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+                {response.isStale ? (
+                  <span className="font-semibold text-warning">· may have changed</span>
+                ) : response.freshUntil ? (
+                  <>
+                    {" · fresh until "}
+                    {new Date(response.freshUntil).toLocaleTimeString("en-IN", {
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </>
+                ) : null}
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -481,7 +642,14 @@ function ResponseCard({
               <span aria-hidden="true">{item.available ? "✓" : "✕"}</span>
               <span className="truncate">
                 {med?.name ?? "Medicine"}{" "}
-                <span className="text-ink-muted">×{med?.quantity ?? 1}</span>
+                <span className="text-ink-muted">
+                  ×{item.availableQuantity ?? med?.quantity ?? 1}
+                  {item.availableQuantity != null &&
+                  med &&
+                  item.availableQuantity < med.quantity
+                    ? ` of ${med.quantity} (partial)`
+                    : ""}
+                </span>
               </span>
             </li>
           );

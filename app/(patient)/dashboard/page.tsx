@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { getPatientRequests } from "@/lib/requests";
 import { PlusIcon, SparkIcon } from "@/components/icons";
-import type { RequestStatus } from "@/models/Request";
 
 function formatDate(iso: Date): string {
   return new Date(iso).toLocaleString("en-IN", {

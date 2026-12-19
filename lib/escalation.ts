@@ -8,6 +8,7 @@ import {
   ESCALATION_EXPAND_AT_FRACTION,
   MAX_BROADCAST_RADIUS_KM,
 } from "@/lib/constants";
+import { notifyEscalation } from "@/lib/notifications";
 
 /**
  * Auto-escalation (PRD §4.3).
@@ -78,6 +79,11 @@ export async function runEscalationSweep(): Promise<EscalationSweep> {
         !request.escalation?.expandedAt
       ) {
         const result = await expandRadiusIfStale(request._id.toString());
+        await notifyEscalation({
+          patientId: request.patientId.toString(),
+          message: `Still searching… we expanded your radius to ${result.newRadiusKm} km and notified ${result.newResponses} more pharmacies.`,
+          requestId: request._id.toString(),
+        }).catch(() => undefined);
         sweep.expanded += 1;
         sweep.details.push({
           requestId: request._id.toString(),
@@ -90,6 +96,11 @@ export async function runEscalationSweep(): Promise<EscalationSweep> {
       ) {
         const hint = await suggestCombinedFulfillment(request._id.toString());
         if (hint) {
+          await notifyEscalation({
+            patientId: request.patientId.toString(),
+            message: `No single store has everything — a split pickup across ${hint.pharmacies.length} stores can cover your full list.`,
+            requestId: request._id.toString(),
+          }).catch(() => undefined);
           sweep.combinedHints += 1;
           sweep.details.push({
             requestId: request._id.toString(),
@@ -149,7 +160,7 @@ export async function expandRadiusIfStale(
   };
 
   // Pharmacies within the new (larger) radius.
-  const candidate = await findVerifiedPharmaciesNear(center, newRadius);
+  const candidate = await findVerifiedPharmaciesNear(center, newRadius, new Date(request.pickupBy));
   const existing = await Response.find({ requestId: request._id })
     .select("pharmacyId")
     .lean();
@@ -227,7 +238,7 @@ export async function suggestCombinedFulfillment(
   // pharmacies in our MVP.
   const chosen: typeof responses = [];
   const covered = new Set<string>();
-  let pool = [...responses].sort(
+  const pool = [...responses].sort(
     (a, b) => b.fulfillmentPercent - a.fulfillmentPercent
   );
 

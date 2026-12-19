@@ -4,6 +4,11 @@ import { Request } from "@/models/Request";
 import { Response } from "@/models/Response";
 import { recomputeReliability } from "@/lib/reliability";
 import { runEscalationSweep } from "@/lib/escalation";
+import {
+  notifyOrderResolved,
+  notifyRequestExpired,
+} from "@/lib/notifications";
+import { Pharmacy } from "@/models/Pharmacy";
 
 /**
  * Scheduled maintenance (PRD §4.3, §10.4, §14).
@@ -54,7 +59,7 @@ export async function expireStaleRequests(): Promise<StaleRequestSummary> {
     status: "broadcasting",
     pickupBy: { $lte: now },
   })
-    .select("_id")
+    .select("_id patientId")
     .lean();
 
   if (expired.length === 0) {
@@ -70,6 +75,15 @@ export async function expireStaleRequests(): Promise<StaleRequestSummary> {
   const releaseResult = await Response.updateMany(
     { requestId: { $in: ids }, status: { $in: ["pending", "sent"] } },
     { $set: { status: "expired" } }
+  );
+
+  await Promise.allSettled(
+    expired.map((r) =>
+      notifyRequestExpired({
+        patientId: r.patientId.toString(),
+        requestId: r._id.toString(),
+      })
+    )
   );
 
   return {
@@ -104,6 +118,21 @@ export async function expireStaleOrders(): Promise<StaleOrderSummary> {
   await Request.updateMany(
     { _id: { $in: requestIds }, status: "confirmed" },
     { $set: { status: "expired" } }
+  );
+
+  // Notify affected patients (no-show after grace period).
+  await Promise.allSettled(
+    stale.map(async (o) => {
+      const pharmacyInfo = await Pharmacy.findById(o.pharmacyId)
+        .select("storeName")
+        .lean();
+      return notifyOrderResolved({
+        patientId: o.patientId.toString(),
+        pharmacyName: pharmacyInfo?.storeName ?? "Pharmacy",
+        outcome: "no_show",
+        requestId: o.requestId.toString(),
+      });
+    })
   );
 
   // Recompute reliability for every pharmacy that no-showed. We do this

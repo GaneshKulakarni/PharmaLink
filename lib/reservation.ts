@@ -5,6 +5,7 @@ import { Response } from "@/models/Response";
 import { Order } from "@/models/Order";
 import { Pharmacy } from "@/models/Pharmacy";
 import { NO_SHOW_GRACE_HOURS, PICKUP_CODE_LENGTH } from "@/lib/constants";
+import { notifyOrderConfirmed } from "@/lib/notifications";
 
 /**
  * Reservation locking (PRD §10).
@@ -104,14 +105,25 @@ export async function confirmReservation(params: {
       NO_SHOW_GRACE_HOURS * 60 * 60 * 1000
   );
 
-  const order = await Order.create({
-    requestId: request._id,
-    pharmacyId,
-    patientId: request.patientId,
-    pickupCode: generatePickupCode(),
-    status: "awaiting_pickup",
-    reservationExpiresAt,
-  });
+  let order;
+  try {
+    order = await Order.create({
+      requestId: request._id,
+      pharmacyId,
+      patientId: request.patientId,
+      pickupCode: generatePickupCode(),
+      status: "awaiting_pickup",
+      reservationExpiresAt,
+    });
+  } catch (err) {
+    // Roll back the claim so the response isn't stranded in "confirmed"
+    // with no order behind it (e.g. duplicate-order race).
+    await Response.updateOne(
+      { _id: response._id, status: "confirmed" },
+      { $set: { status: "sent" }, $inc: { version: 1 } }
+    ).catch(() => undefined);
+    throw err;
+  }
 
   request.status = "confirmed";
   await request.save();
@@ -126,7 +138,16 @@ export async function confirmReservation(params: {
     { $set: { status: "released" } }
   );
 
-  const pharmacy = await Pharmacy.findById(pharmacyId).select("storeName").lean();
+  const pharmacy = await Pharmacy.findById(pharmacyId)
+    .select("storeName userId")
+    .lean();
+
+  await notifyOrderConfirmed({
+    patientId,
+    pharmacyUserId: pharmacy?.userId?.toString(),
+    pharmacyName: pharmacy?.storeName ?? "Pharmacy",
+    requestId: requestId,
+  }).catch(() => undefined);
 
   return {
     orderId: order._id.toString(),

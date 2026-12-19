@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { connectDb } from "@/lib/db";
 import { loginSchema } from "@/lib/validation";
+import { verifyOtp } from "@/lib/otp";
 import { User, type UserRole } from "@/models/User";
 import { getEnv } from "@/lib/env";
 
@@ -10,12 +11,15 @@ import { getEnv } from "@/lib/env";
  * so the runtime secret is validated only when auth is actually exercised —
  * this lets `next build` import the module without .env secrets present.
  *
- * Credentials provider = name + phone (no OTP in this build stage):
+ * Phone + real OTP (PRD §23): the submitted code must match a live,
+ * unexpired, unconsumed OTP record (bcrypt-hashed at rest, see lib/otp.ts).
  *   - Phone already has an account  → sign that account in (role from DB).
- *   - Phone is new                  → create the account immediately using
- *     the name and role entered on the form.
- * Roles are never trusted client-side: the role for an existing account
- * comes from the database, and the JWT is signed by NEXTAUTH_SECRET.
+ *   - Phone is new                  → create the account using the name and
+ *     requested role entered on the form, EXCEPT "admin": admin accounts are
+ *     never self-provisioned from the client — they are seeded/provisioned
+ *     out-of-band. A new account asking for admin is created as a patient.
+ * Roles are never trusted client-side for existing accounts: the role comes
+ * from the database, and the JWT is signed by NEXTAUTH_SECRET.
  */
 export function getAuthOptions(): NextAuthOptions {
   return {
@@ -38,24 +42,31 @@ export function getAuthOptions(): NextAuthOptions {
 
           const { name, phone, role, otp } = parsed.data;
 
-          // In testing mode, any 6-digit OTP is valid.
-          if (otp && !/^\d{6}$/.test(otp)) {
-            return null;
-          }
+          const otpOk = await verifyOtp(phone, otp);
+          if (!otpOk) return null;
 
           await connectDb();
 
-          // Check if user already exists
           let user = await User.findOne({ phone });
           if (!user) {
+            const safeRole: UserRole = role === "pharmacy" ? "pharmacy" : "patient";
             user = await User.create({
               phone,
               name: name?.trim() || `User ${phone.slice(-4)}`,
-              role: role || "patient",
+              role: safeRole,
+              phoneVerifiedAt: new Date(),
             });
-          } else if (name && (!user.name || user.name.startsWith("User "))) {
-            user.name = name.trim();
-            await user.save();
+          } else {
+            let dirty = false;
+            if (name && (!user.name || user.name.startsWith("User "))) {
+              user.name = name.trim();
+              dirty = true;
+            }
+            if (!user.phoneVerifiedAt) {
+              user.phoneVerifiedAt = new Date();
+              dirty = true;
+            }
+            if (dirty) await user.save();
           }
 
           return {

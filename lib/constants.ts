@@ -71,7 +71,11 @@ export const ORDER_STATUSES = [
   "fulfilled",
   "no_show",
   "mismatched",
+  "cancelled",
 ] as const;
+
+/** Availability freshness window (PRD §10.1): confirmations older than this are flagged stale. */
+export const AVAILABILITY_FRESH_MINUTES = 30 as const;
 
 /** User roles (PRD §8). */
 export const USER_ROLES = ["patient", "pharmacy", "admin"] as const;

@@ -7,6 +7,7 @@ export interface IUser {
   role: UserRole;
   name: string;
   phone: string; // unique, OTP-verified
+  phoneVerifiedAt?: Date;
   email?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -23,6 +24,7 @@ const userSchema = new Schema<IUser>(
       index: true,
       match: /^[6-9]\d{9}$/,
     },
+    phoneVerifiedAt: { type: Date },
     email: { type: String, trim: true, lowercase: true },
   },
   { timestamps: true }

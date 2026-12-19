@@ -5,20 +5,24 @@ import { connectDb } from "@/lib/db";
 import { Response } from "@/models/Response";
 import { Request } from "@/models/Request";
 import { getPharmacyForUser } from "@/lib/pharmacy";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { notifyPharmacyResponse } from "@/lib/notifications";
 
 /**
  * POST /api/pharmacy/responses/:requestId
- * Body: { items: [{ medicineId, available }] }
+ * Body: { items: [{ medicineId, available, availableQuantity? }] }
  *
  * Pharmacy answers a broadcast request item-by-item (PRD §9.4):
- * available / not available per medicine. Fulfillment % is computed from
- * the request quantities, and the response is stamped with respondedAt —
- * availability is always time-bound (§10.1).
+ * available / partial / not available per medicine. `availableQuantity`
+ * expresses partial availability (units actually confirmable, capped at
+ * the requested quantity). Fulfillment % is quantity-weighted, and the
+ * response is stamped with respondedAt — availability is time-bound (§10.1).
  */
 
 const responseItemSchema = z.object({
   medicineId: z.string().regex(/^[0-9a-fA-F]{24}$/),
   available: z.boolean(),
+  availableQuantity: z.number().int().min(0).max(100).optional(),
 });
 
 const submitResponseSchema = z.object({
@@ -31,6 +35,14 @@ export async function POST(
 ) {
   const { user, error } = await requireRole(["pharmacy"]);
   if (error) return error;
+
+  const rate = checkRateLimit(`pharmacy-response:${user.id}`, 30, 60 * 1000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "You're responding too quickly. Please wait a moment." },
+      { status: 429 }
+    );
+  }
 
   let body: unknown;
   try {
@@ -115,14 +127,30 @@ export async function POST(
       request.items.map((item) => [item.medicineId.toString(), item.quantity])
     );
     const availableById = new Map(
-      parsed.data.items.map((item) => [item.medicineId, item.available])
+      parsed.data.items.map((item) => [item.medicineId, item])
     );
+
+    // Normalise partial quantities: unavailable → 0, available without an
+    // explicit quantity → full requested amount, capped at requested.
+    const normalizedItems = parsed.data.items.map((item) => {
+      const requestedQty = quantityByMedicine.get(item.medicineId) ?? 0;
+      const qty = !item.available
+        ? 0
+        : Math.min(item.availableQuantity ?? requestedQty, requestedQty);
+      return {
+        medicineId: item.medicineId,
+        available: qty > 0,
+        availableQuantity: qty,
+      };
+    });
+    void availableById;
 
     let availableQuantity = 0;
     let totalQuantity = 0;
     for (const [medicineId, quantity] of quantityByMedicine) {
       totalQuantity += quantity;
-      if (availableById.get(medicineId)) availableQuantity += quantity;
+      const entry = normalizedItems.find((i) => i.medicineId === medicineId);
+      availableQuantity += entry?.availableQuantity ?? 0;
     }
     const fulfillmentPercent =
       totalQuantity > 0
@@ -139,7 +167,7 @@ export async function POST(
       },
       {
         $set: {
-          itemsAvailable: parsed.data.items,
+          itemsAvailable: normalizedItems,
           fulfillmentPercent,
           status: "sent",
           respondedAt: new Date(),
@@ -155,6 +183,14 @@ export async function POST(
         { status: 409 }
       );
     }
+
+    // Notify the patient (in-app + push best-effort; never blocks response).
+    await notifyPharmacyResponse({
+      patientId: request.patientId.toString(),
+      pharmacyName: pharmacy.storeName,
+      requestId: request._id.toString(),
+      fulfillmentPercent,
+    }).catch(() => undefined);
 
     return NextResponse.json({
       data: {

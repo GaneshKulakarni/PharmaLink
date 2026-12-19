@@ -27,6 +27,9 @@ const envSchema = z.object({
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),
   TWILIO_FROM_NUMBER: z.string().optional(),
+  MSG91_FLOW_ID: z.string().optional(),
+  SMS_WEBHOOK_SECRET: z.string().optional(),
+  UPLOAD_ROOT: z.string().optional(),
 
   // Google Maps (server-side geocoding only; key never exposed to the client).
   GOOGLE_MAPS_API_KEY: z.string().optional(),

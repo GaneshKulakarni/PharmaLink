@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { getAuthOptions } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
@@ -13,10 +13,18 @@ export default async function RequestDetailPage({
   params: { id: string };
 }) {
   const session = await getServerSession(getAuthOptions());
+  if (!session?.user?.id) redirect("/login");
 
   await connectDb();
   const request = await Request.findById(params.id).lean();
   if (!request) notFound();
+  // Ownership: only the owning patient (or an admin) may view this request.
+  if (
+    request.patientId.toString() !== session.user.id &&
+    session.user.role !== "admin"
+  ) {
+    notFound();
+  }
 
   return (
     <main className="min-h-screen bg-surface-muted/30">
@@ -41,7 +49,6 @@ export default async function RequestDetailPage({
           <LiveMatching
             requestId={params.id}
             pickupBy={new Date(request.pickupBy).toISOString()}
-            initialStatus={request.status}
           />
         </div>
       </section>

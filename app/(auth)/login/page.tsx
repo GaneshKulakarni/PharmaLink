@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { phoneSchema, otpSchema } from "@/lib/validation";
 import type { UserRole } from "@/models/User";
-import { AdminIcon, StoreIcon, UserIcon, ShieldCheckIcon, ClockIcon } from "@/components/icons";
+import { AdminIcon, StoreIcon, UserIcon, ShieldCheckIcon } from "@/components/icons";
 
 const ROLE_OPTIONS: {
   value: UserRole;
@@ -32,7 +32,7 @@ const ROLE_OPTIONS: {
   {
     value: "admin",
     label: "Admin / Verifier",
-    description: "Review pharmacy documents, verify drug licenses, and maintain network trust.",
+    description: "Existing admin accounts only (provisioned by the network operator) — new phone numbers cannot self-register as admin.",
     icon: AdminIcon,
     tone: "muted",
   },
@@ -46,9 +46,18 @@ export default function LoginPage() {
   const [role, setRole] = useState<UserRole>("patient");
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSendOtp = (e: React.FormEvent) => {
+  // Preselect the role from landing-page links (?role=pharmacy etc.).
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("role");
+    if (requested === "pharmacy" || requested === "admin" || requested === "patient") {
+      setRole(requested);
+    }
+  }, []);
+
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -63,7 +72,24 @@ export default function LoginPage() {
       return;
     }
 
-    setStep("otp");
+    setSendingOtp(true);
+    try {
+      const res = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: phone.trim() }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(body?.error ?? "Could not send the OTP. Please try again.");
+        return;
+      }
+      setStep("otp");
+    } catch {
+      setError("Network error while sending the OTP. Please try again.");
+    } finally {
+      setSendingOtp(false);
+    }
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
@@ -248,10 +274,10 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading || phone.length < 10}
+            disabled={loading || sendingOtp || phone.length < 10}
             className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-base font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60"
           >
-            Send Verification Code →
+            {sendingOtp ? "Sending code…" : "Send Verification Code →"}
           </button>
         </form>
       ) : (
@@ -260,10 +286,11 @@ export default function LoginPage() {
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-primary">
             <p className="font-semibold flex items-center gap-1.5">
               <ShieldCheckIcon className="h-4 w-4" />
-              Testing Mode Active
+              One-time passcode sent
             </p>
             <p className="mt-1 text-ink-muted">
-              Enter any 6-digit number (e.g. <strong className="text-ink">123456</strong> or <strong className="text-ink">999999</strong>) to authenticate instantly.
+              Enter the 6-digit code sent to +91 {phone}. It expires in 10 minutes and can be used once.
+              In local development (SMS_PROVIDER=console) the code is printed in the server terminal.
             </p>
           </div>
 

@@ -10,6 +10,9 @@ import {
   MAX_ACTIVE_REQUESTS_PER_PATIENT,
   MAX_BROADCAST_RADIUS_KM,
 } from "@/lib/constants";
+import { User } from "@/models/User";
+import { notifyNewRequestToPharmacies } from "@/lib/notifications";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const MAX_PICKUP_AHEAD_MS = 48 * 60 * 60 * 1000; // 48 hours
 
@@ -25,6 +28,14 @@ const MAX_PICKUP_AHEAD_MS = 48 * 60 * 60 * 1000; // 48 hours
 export async function POST(req: NextRequest) {
   const { user, error } = await requireRole(["patient"]);
   if (error) return error;
+
+  const rate = checkRateLimit(`create-request:${user.id}`, 10, 60 * 1000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "You're creating requests too quickly. Please wait a moment." },
+      { status: 429 }
+    );
+  }
 
   let body: unknown;
   try {
@@ -123,7 +134,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Broadcast: one pending Response per eligible verified pharmacy.
-    const nearby = await findVerifiedPharmaciesNear(location, radiusKm);
+    const nearby = await findVerifiedPharmaciesNear(location, radiusKm, pickupAt);
     if (nearby.length > 0) {
       await Response.insertMany(
         nearby.map((pharmacy) => ({
@@ -138,6 +149,23 @@ export async function POST(req: NextRequest) {
           respondedAt: null,
         }))
       );
+
+      // Fan-out notifications: in-app + push, SMS fallback to pharmacy owners.
+      const owners = await User.find({
+        _id: { $in: nearby.map((p) => p.userId) },
+      })
+        .select("phone")
+        .lean();
+      const phoneById = new Map(owners.map((o) => [o._id.toString(), o.phone]));
+      await notifyNewRequestToPharmacies({
+        recipients: nearby.map((p) => ({
+          userId: p.userId,
+          phone: phoneById.get(p.userId),
+        })),
+        requestId: request._id.toString(),
+        itemCount: items.length,
+        pickupBy: pickupAt,
+      }).catch((notifyError) => console.error("[requests/notify]", notifyError));
     }
 
     return NextResponse.json(

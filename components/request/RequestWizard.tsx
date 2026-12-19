@@ -82,6 +82,34 @@ export function RequestWizard() {
     : pickupMinutes;
   const [lat, setLat] = useState(DEMO_LOCATIONS[0].lat);
   const [lng, setLng] = useState(DEMO_LOCATIONS[0].lng);
+  const [localityQuery, setLocalityQuery] = useState("");
+  const [geocodingLocality, setGeocodingLocality] = useState(false);
+  const [localityMessage, setLocalityMessage] = useState<string | null>(null);
+
+  const searchLocality = async () => {
+    const q = localityQuery.trim();
+    if (q.length < 3) {
+      setLocalityMessage("Type a locality or pincode first (e.g. Kukatpally or 500072).");
+      return;
+    }
+    setGeocodingLocality(true);
+    setLocalityMessage(null);
+    try {
+      const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.data) {
+        setLocalityMessage(body?.error ?? "Could not find that place. Try another locality or pincode.");
+        return;
+      }
+      setLat(body.data.lat);
+      setLng(body.data.lng);
+      setLocalityMessage(`Location set to ${body.data.label}.`);
+    } catch {
+      setLocalityMessage("Network error while searching. You can also tap the map directly.");
+    } finally {
+      setGeocodingLocality(false);
+    }
+  };
   const [prescriptions, setPrescriptions] = useState<PrescriptionUpload[]>([]);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -448,6 +476,33 @@ export function RequestWizard() {
             </p>
           </div>
         </header>
+
+        {/* Locality / pincode search — fallback when GPS or map taps are hard (PRD §13 #8) */}
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={localityQuery}
+            onChange={(e) => setLocalityQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void searchLocality();
+              }
+            }}
+            placeholder="Search locality or pincode — e.g. Kukatpally, 500072"
+            aria-label="Search locality or pincode"
+            className="h-10 min-w-64 flex-1 rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => void searchLocality()}
+            disabled={geocodingLocality}
+            className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+          >
+            {geocodingLocality ? "Searching…" : "Find"}
+          </button>
+        </div>
+        {localityMessage ? <p className="mt-2 text-xs text-ink-muted">{localityMessage}</p> : null}
 
         {/* Quick-jump preset buttons — pan the map to that area */}
         <div className="mt-5 flex flex-wrap gap-2">

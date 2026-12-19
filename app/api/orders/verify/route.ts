@@ -4,7 +4,9 @@ import { requireRole, serverError } from "@/lib/api";
 import { connectDb } from "@/lib/db";
 import { Order } from "@/models/Order";
 import { Pharmacy } from "@/models/Pharmacy";
+import { Request as MedicineRequest } from "@/models/Request";
 import { recomputeReliability } from "@/lib/reliability";
+import { notifyOrderResolved } from "@/lib/notifications";
 
 /**
  * POST /api/orders/verify
@@ -82,6 +84,21 @@ export async function POST(req: NextRequest) {
     order.status = parsed.data.outcome;
     if (parsed.data.outcome === "fulfilled") order.fulfilledAt = new Date();
     await order.save();
+
+    // Keep the parent request lifecycle in sync (PRD §8 statuses).
+    if (parsed.data.outcome === "fulfilled") {
+      await MedicineRequest.updateOne(
+        { _id: order.requestId, status: "confirmed" },
+        { $set: { status: "fulfilled" } }
+      ).catch(() => undefined);
+    }
+
+    await notifyOrderResolved({
+      patientId: order.patientId.toString(),
+      pharmacyName: pharmacy.storeName,
+      outcome: parsed.data.outcome,
+      requestId: order.requestId.toString(),
+    }).catch(() => undefined);
 
     const reliability = await recomputeReliability(
       pharmacy._id.toString(),

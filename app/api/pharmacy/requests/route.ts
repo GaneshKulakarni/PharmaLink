@@ -54,17 +54,29 @@ export async function GET() {
             lng: request.location.coordinates[0],
           }
         );
+        const inventoryByMedicine = new Map(
+          (pharmacy.inventory ?? []).map((i) => [
+            i.medicineId.toString(),
+            i.inStock,
+          ])
+        );
         return {
           responseId: response._id.toString(),
           requestId: request._id.toString(),
           distanceKm: Math.round(distanceKm * 10) / 10,
           pickupBy: request.pickupBy.toISOString(),
           status: request.status,
-          items: request.items,
+          // Inventory pre-check hint (PRD §9.3): pharmacy can always override.
+          items: request.items.map((item) => ({
+            ...item,
+            medicineId: item.medicineId.toString(),
+            inventoryInStock: inventoryByMedicine.get(item.medicineId.toString()) ?? null,
+          })),
           responseStatus: response.status,
           itemsAvailable: response.itemsAvailable.map((item) => ({
             medicineId: item.medicineId.toString(),
             available: item.available,
+            availableQuantity: item.availableQuantity ?? null,
           })),
         };
       })

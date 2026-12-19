@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole, serverError } from "@/lib/api";
 import { connectDb } from "@/lib/db";
+import { uploadedFileUrlSchema } from "@/lib/validation";
 import { Pharmacy } from "@/models/Pharmacy";
+import { VerificationAudit } from "@/models/VerificationAudit";
 
 const updateSchema = z.object({
   storeName: z.string().min(2).max(160).trim().optional(),
@@ -14,11 +16,11 @@ const updateSchema = z.object({
     })
     .optional(),
   drugLicenseNumber: z.string().min(1).max(100).trim().optional(),
-  drugLicenseDocumentUrl: z.string().url().optional(),
+  drugLicenseDocumentUrl: uploadedFileUrlSchema.optional(),
   pharmacistName: z.string().min(1).max(120).trim().optional(),
   pharmacistRegistrationNumber: z.string().min(1).max(100).trim().optional(),
-  pharmacistDocumentUrl: z.string().url().optional(),
-  storePhotoUrls: z.array(z.string().url()).max(5).optional(),
+  pharmacistDocumentUrl: uploadedFileUrlSchema.optional(),
+  storePhotoUrls: z.array(uploadedFileUrlSchema).max(5).optional(),
 });
 
 /**
@@ -77,16 +79,31 @@ export async function PATCH(req: NextRequest) {
     if (data.storePhotoUrls)
       pharmacy.verification.storePhotoUrls = data.storePhotoUrls;
 
-    // Auto-upgrade status if docs are now present and status is still "registered".
+    // Auto-upgrade status if docs are now present and status is still
+    // "registered", or resubmitted after admin requested more info (§7.4
+    // loop): needs_more_information → documents_submitted for re-review.
     const hasDocuments =
       pharmacy.verification.drugLicenseNumber ||
       pharmacy.verification.drugLicenseDocumentUrl ||
       pharmacy.verification.pharmacistDocumentUrl;
-    if (hasDocuments && pharmacy.verification.status === "registered") {
+    const resubmitting = pharmacy.verification.status === "needs_more_information";
+    if (
+      hasDocuments &&
+      (pharmacy.verification.status === "registered" || resubmitting)
+    ) {
       pharmacy.verification.status = "documents_submitted";
     }
 
     await pharmacy.save();
+
+    if (resubmitting && pharmacy.verification.status === "documents_submitted") {
+      await VerificationAudit.create({
+        pharmacyId: pharmacy._id,
+        adminId: user.id, // actor is the pharmacy owner on resubmission
+        action: "submitted",
+        notes: "Pharmacy resubmitted documents after admin request for more information.",
+      }).catch(() => undefined);
+    }
 
     return NextResponse.json({
       data: {

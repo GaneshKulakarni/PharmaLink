@@ -34,3 +34,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# private uploads (served only via authenticated /api/files route)
+/private-uploads/
+/public/uploads/

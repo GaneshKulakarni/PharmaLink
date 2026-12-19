@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SignOutButton } from "@/components/shared/SignOutButton";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { APP_NAME } from "@/lib/constants";
 import { LogoMark } from "@/components/icons";
 import type { UserRole } from "@/models/User";
@@ -99,6 +100,7 @@ export function AppHeader({ navItems, userName, role, accent }: AppHeaderProps) 
               {userName}
             </span>
           ) : null}
+          <NotificationBell />
           <SignOutButton inverted={accent} />
         </div>
       </div>

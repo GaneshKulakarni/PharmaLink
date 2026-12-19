@@ -13,9 +13,14 @@ interface IncomingRequest {
   distanceKm: number;
   pickupBy: string;
   status: string;
-  items: { medicineId: string; name: string; quantity: number }[];
+  items: {
+    medicineId: string;
+    name: string;
+    quantity: number;
+    inventoryInStock?: boolean | null;
+  }[];
   responseStatus: string;
-  itemsAvailable: { medicineId: string; available: boolean }[];
+  itemsAvailable: { medicineId: string; available: boolean; availableQuantity?: number | null }[];
 }
 
 interface PharmacyData {
@@ -47,6 +52,7 @@ function usePickupCountdown(iso: string) {
 export function IncomingRequests() {
   const [data, setData] = useState<PharmacyData | null>(null);
   const [toggles, setToggles] = useState<Record<string, boolean>>({});
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -85,10 +91,19 @@ export function IncomingRequests() {
     setError(null);
     setFeedback(null);
     try {
-      const items = request.items.map((item) => ({
-        medicineId: item.medicineId,
-        available: toggles[`${request.requestId}:${item.medicineId}`] ?? false,
-      }));
+      const items = request.items.map((item) => {
+        const key = `${request.requestId}:${item.medicineId}`;
+        // Default from the pharmacy inventory pre-check when untouched.
+        const available = toggles[key] ?? item.inventoryInStock ?? false;
+        const availableQuantity = available
+          ? Math.max(0, Math.min(quantities[key] ?? item.quantity, item.quantity))
+          : 0;
+        return {
+          medicineId: item.medicineId,
+          available: availableQuantity > 0,
+          availableQuantity,
+        };
+      });
       const response = await fetch(
         `/api/pharmacy/responses/${request.requestId}`,
         {
@@ -188,7 +203,14 @@ export function IncomingRequests() {
               key={request.requestId}
               request={request}
               toggles={toggles}
+              quantities={quantities}
               onToggle={toggleItem}
+              onQuantity={(requestId, medicineId, qty) =>
+                setQuantities((current) => ({
+                  ...current,
+                  [`${requestId}:${medicineId}`]: qty,
+                }))
+              }
               onSubmit={submitResponse}
               submitting={submitting}
             />
@@ -202,13 +224,17 @@ export function IncomingRequests() {
 function RequestCard({
   request,
   toggles,
+  quantities,
   onToggle,
+  onQuantity,
   onSubmit,
   submitting,
 }: {
   request: IncomingRequest;
   toggles: Record<string, boolean>;
+  quantities: Record<string, number>;
   onToggle: (requestId: string, medicineId: string) => void;
+  onQuantity: (requestId: string, medicineId: string, qty: number) => void;
   onSubmit: (request: IncomingRequest) => Promise<void>;
   submitting: string | null;
 }) {
@@ -222,7 +248,7 @@ function RequestCard({
           ?.available ?? false
       );
     }
-    return toggles[key] ?? false;
+    return toggles[key] ?? item.inventoryInStock ?? false;
   }).length;
 
   return (
@@ -264,7 +290,7 @@ function RequestCard({
       <ul className="divide-y divide-border">
         {request.items.map((item) => {
           const key = `${request.requestId}:${item.medicineId}`;
-          const available = toggles[key] ?? false;
+          const available = toggles[key] ?? item.inventoryInStock ?? false;
           const alreadyAnswered =
             request.responseStatus === "sent" &&
             request.itemsAvailable.find(
@@ -273,6 +299,7 @@ function RequestCard({
           const effective =
             request.responseStatus === "sent" ? alreadyAnswered : available;
           const readOnly = request.responseStatus === "sent";
+          const qtyValue = quantities[key] ?? item.quantity;
 
           return (
             <li
@@ -285,7 +312,31 @@ function RequestCard({
                 </p>
                 <p className="text-xs text-ink-muted">
                   Requested × {item.quantity}
+                  {item.inventoryInStock != null && !readOnly
+                    ? ` · inventory: ${item.inventoryInStock ? "in stock" : "not in stock"}`
+                    : ""}
                 </p>
+                {effective && !readOnly ? (
+                  <label className="mt-1.5 flex items-center gap-2 text-xs text-ink-muted">
+                    Available qty
+                    <input
+                      type="number"
+                      min={0}
+                      max={item.quantity}
+                      value={qtyValue}
+                      aria-label={`Available quantity for ${item.name}`}
+                      onChange={(e) =>
+                        onQuantity(
+                          request.requestId,
+                          item.medicineId,
+                          Math.max(0, Math.min(Number(e.target.value) || 0, item.quantity))
+                        )
+                      }
+                      className="h-8 w-16 rounded-md border border-border bg-surface px-2 text-sm text-ink"
+                    />
+                    <span>of {item.quantity}</span>
+                  </label>
+                ) : null}
               </div>
               <button
                 type="button"

@@ -27,8 +27,26 @@ export const loginSchema = z.object({
   name: z.string().trim().max(120).optional(),
   phone: phoneSchema,
   role: roleSchema.default("patient"),
-  otp: z.string().regex(/^\d{6}$/).optional(),
+  otp: z.string().regex(/^\d{6}$/),
 });
+
+/**
+ * Uploaded-file reference. Our own uploads are served from the protected
+ * `/api/files/...` route (private storage) and legacy demo uploads from
+ * `/uploads/...`; absolute http(s) URLs are also accepted for externally
+ * hosted documents. Plain relative paths outside these prefixes are not.
+ */
+export const uploadedFileUrlSchema = z
+  .string()
+  .min(1)
+  .max(1000)
+  .refine(
+    (v) =>
+      v.startsWith("/api/files/") ||
+      v.startsWith("/uploads/") ||
+      /^https?:\/\/[^\s]+$/.test(v),
+    "Invalid file URL."
+  );
 
 export const medicineSearchSchema = z.object({
   q: z.string().trim().min(1, "Query is required").max(100),
@@ -57,5 +75,5 @@ export const createRequestSchema = z.object({
   radiusKm: z.number().min(1).max(10),
   pickupBy: z.string().datetime({ offset: true }),
   location: locationSchema,
-  prescriptionUrls: z.array(z.string().url()).max(5).default([]),
+  prescriptionUrls: z.array(uploadedFileUrlSchema).max(5).default([]),
 });
