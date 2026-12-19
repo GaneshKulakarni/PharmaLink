@@ -5,10 +5,18 @@ import { z } from "zod";
  * these before touching the database — fail fast, fail with a clear message.
  */
 
-/** Indian mobile numbers: 10 digits, starting 6–9. */
+/** Indian mobile numbers: 10 digits, starting 6–9 (used for pharmacy contact/SMS). */
 export const phoneSchema = z
   .string()
   .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number");
+
+/** Standard email validation (trimmed & lowercased). */
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email("Enter a valid email address")
+  .max(254, "Email address is too long");
 
 export const nameSchema = z
   .string()
@@ -20,12 +28,12 @@ export const roleSchema = z.enum(["patient", "pharmacy", "admin"]);
 
 export const otpSchema = z
   .string()
-  .regex(/^\d{6}$/, "Enter a 6-digit OTP code");
+  .regex(/^\d{6}$/, "Enter a 6-digit verification code");
 
-/** Sign-in with name + phone + OTP. A new phone number creates the account. */
+/** Sign-in with name + email + OTP. A new email address creates the account. */
 export const loginSchema = z.object({
   name: z.string().trim().max(120).optional(),
-  phone: phoneSchema,
+  email: emailSchema,
   role: roleSchema.default("patient"),
   otp: z.string().regex(/^\d{6}$/),
 });

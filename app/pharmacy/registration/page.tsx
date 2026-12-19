@@ -150,35 +150,36 @@ export default function PharmacyRegistrationPage() {
   };
 
   return (
-    <main className="min-h-screen bg-surface-muted/30 pb-20">
+    <main className="app-backdrop min-h-screen pb-20">
       <AppHeader
+        role="pharmacy"
         navItems={[
           { href: "/pharmacy/registration", label: "Pharmacy Onboarding" },
           { href: "/pharmacy/verification", label: "Verification Status" },
         ]}
       />
 
-      <div className="mx-auto max-w-3xl px-6 pt-10">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs tracking-widest text-accent uppercase font-semibold">
-            Onboarding & Verification Pipeline
+      <div className="mx-auto max-w-3xl px-5 pt-10 sm:px-6">
+        <div className="animate-fade-up flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3 py-1 font-mono text-[10px] font-bold tracking-widest text-accent uppercase">
+            Onboarding &amp; Verification Pipeline
           </span>
-          <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
+          <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
             Level 2 — Documents Submission
           </span>
         </div>
 
-        <h1 className="font-display mt-2 text-3xl font-bold text-ink sm:text-4xl">
+        <h1 className="font-editorial mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
           Register Your Pharmacy
         </h1>
-        <p className="mt-2 text-sm text-ink-muted leading-relaxed">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
           PharmaLink operates a <strong>verified pharmacy network</strong>. Submit your physical store details,
           state drug license, and registered pharmacist credentials for automated checks and administrator approval.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-8">
           {/* Section 1: Physical Store Details */}
-          <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+          <section className="rounded-3xl border border-border bg-surface/95 p-6 shadow-sm backdrop-blur-sm">
             <div className="flex items-center gap-3 border-b border-border pb-4">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <StoreIcon className="h-5 w-5" />

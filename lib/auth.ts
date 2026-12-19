@@ -5,33 +5,56 @@ import { loginSchema } from "@/lib/validation";
 import { verifyOtp } from "@/lib/otp";
 import { User, type UserRole } from "@/models/User";
 import { getEnv } from "@/lib/env";
+import {
+  SESSION_MAX_AGE_SECONDS,
+  SESSION_UPDATE_AGE_SECONDS,
+} from "@/lib/constants";
 
 /**
  * Builds the NextAuth options. A factory (rather than a module-level const)
  * so the runtime secret is validated only when auth is actually exercised —
  * this lets `next build` import the module without .env secrets present.
  *
- * Phone + real OTP (PRD §23): the submitted code must match a live,
- * unexpired, unconsumed OTP record (bcrypt-hashed at rest, see lib/otp.ts).
- *   - Phone already has an account  → sign that account in (role from DB).
- *   - Phone is new                  → create the account using the name and
+ * Email + real OTP verification:
+ *   - Email already has an account -> sign that account in (role from DB).
+ *   - Email is new                 -> create the account using the name and
  *     requested role entered on the form, EXCEPT "admin": admin accounts are
  *     never self-provisioned from the client — they are seeded/provisioned
  *     out-of-band. A new account asking for admin is created as a patient.
- * Roles are never trusted client-side for existing accounts: the role comes
- * from the database, and the JWT is signed by NEXTAUTH_SECRET.
  */
 export function getAuthOptions(): NextAuthOptions {
+  const isProd = process.env.NODE_ENV === "production";
   return {
-    session: { strategy: "jwt" },
+    session: {
+      strategy: "jwt",
+      maxAge: SESSION_MAX_AGE_SECONDS, // 2 hours (persisted cookie across tab/browser reopen)
+      updateAge: SESSION_UPDATE_AGE_SECONDS, // rolling refresh on activity every 15m
+    },
+    jwt: {
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    },
+    cookies: {
+      sessionToken: {
+        name: isProd
+          ? "__Secure-next-auth.session-token"
+          : "next-auth.session-token",
+        options: {
+          httpOnly: true,
+          sameSite: "lax",
+          path: "/",
+          secure: isProd,
+          maxAge: SESSION_MAX_AGE_SECONDS,
+        },
+      },
+    },
     pages: {
       signIn: "/login",
     },
     providers: [
       CredentialsProvider({
-        name: "Phone & OTP",
+        name: "Email & OTP",
         credentials: {
-          phone: { label: "Phone", type: "tel" },
+          email: { label: "Email", type: "email" },
           name: { label: "Name", type: "text" },
           role: { label: "Role", type: "text" },
           otp: { label: "OTP", type: "text" },
@@ -40,30 +63,30 @@ export function getAuthOptions(): NextAuthOptions {
           const parsed = loginSchema.safeParse(credentials);
           if (!parsed.success) return null;
 
-          const { name, phone, role, otp } = parsed.data;
+          const { name, email, role, otp } = parsed.data;
 
-          const otpOk = await verifyOtp(phone, otp);
+          const otpOk = await verifyOtp(email, otp);
           if (!otpOk) return null;
 
           await connectDb();
 
-          let user = await User.findOne({ phone });
+          let user = await User.findOne({ email });
           if (!user) {
             const safeRole: UserRole = role === "pharmacy" ? "pharmacy" : "patient";
             user = await User.create({
-              phone,
-              name: name?.trim() || `User ${phone.slice(-4)}`,
+              email,
+              name: name?.trim() || email.split("@")[0] || "PharmaLink User",
               role: safeRole,
-              phoneVerifiedAt: new Date(),
+              emailVerifiedAt: new Date(),
             });
           } else {
             let dirty = false;
-            if (name && (!user.name || user.name.startsWith("User "))) {
+            if (name && (!user.name || user.name === "PharmaLink User")) {
               user.name = name.trim();
               dirty = true;
             }
-            if (!user.phoneVerifiedAt) {
-              user.phoneVerifiedAt = new Date();
+            if (!user.emailVerifiedAt) {
+              user.emailVerifiedAt = new Date();
               dirty = true;
             }
             if (dirty) await user.save();
@@ -72,6 +95,7 @@ export function getAuthOptions(): NextAuthOptions {
           return {
             id: user._id.toString(),
             name: user.name,
+            email: user.email,
             phone: user.phone,
             role: user.role,
           };
@@ -82,6 +106,7 @@ export function getAuthOptions(): NextAuthOptions {
       async jwt({ token, user }) {
         if (user) {
           token.id = user.id;
+          token.email = user.email;
           token.phone = (user as { phone?: string }).phone;
           token.role = (user as { role?: UserRole }).role;
         }
@@ -90,6 +115,7 @@ export function getAuthOptions(): NextAuthOptions {
       async session({ session, token }) {
         if (session.user) {
           session.user.id = token.id as string;
+          session.user.email = token.email as string;
           session.user.role = token.role as UserRole;
           session.user.phone = token.phone as string;
         }

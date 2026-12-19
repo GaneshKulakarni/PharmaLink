@@ -28,6 +28,10 @@ export const MAX_ACTIVE_REQUESTS_PER_PATIENT = 5 as const;
 export const MAX_ITEMS_PER_REQUEST = 25 as const;
 export const MAX_QUANTITY_PER_ITEM = 100 as const;
 
+/** Session persistence: keep users signed in across revisits within 2 hours (rolling). */
+export const SESSION_MAX_AGE_SECONDS = 2 * 60 * 60; // 2 hours
+export const SESSION_UPDATE_AGE_SECONDS = 15 * 60; // refresh expiry every 15 min of activity
+
 /** OTP settings. */
 export const OTP_LENGTH = 6 as const;
 export const OTP_TTL_MINUTES = 10 as const;

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import { Atkinson_Hyperlegible, IBM_Plex_Mono } from "next/font/google";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { AuthSessionProvider } from "@/components/providers/AuthSessionProvider";
 import "./globals.css";
 
 /**
@@ -41,8 +42,8 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#1D6F5C" },
-    { media: "(prefers-color-scheme: dark)", color: "#10201B" },
+    { media: "(prefers-color-scheme: light)", color: "#146350" },
+    { media: "(prefers-color-scheme: dark)", color: "#071310" },
   ],
 };
 
@@ -69,7 +70,7 @@ export default function RootLayout({
       <body
         className={`${atkinson.variable} ${plexMono.variable} font-sans antialiased`}
       >
-        {children}
+        <AuthSessionProvider>{children}</AuthSessionProvider>
       </body>
     </html>
   );

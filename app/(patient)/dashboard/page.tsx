@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { getPatientRequests } from "@/lib/requests";
-import { PlusIcon, SparkIcon } from "@/components/icons";
+import { PlusIcon, SparkIcon, BroadcastIcon, CheckSealIcon, ClockIcon } from "@/components/icons";
 
 function formatDate(iso: Date): string {
   return new Date(iso).toLocaleString("en-IN", {
@@ -40,9 +40,12 @@ export default async function PatientDashboardPage() {
   const past = requests.filter(
     (r) => !["broadcasting", "matched"].includes(r.status)
   );
+  const completedCount = requests.filter((r) =>
+    ["confirmed", "fulfilled"].includes(r.status)
+  ).length;
 
   return (
-    <main className="min-h-screen bg-surface-muted/30">
+    <main className="app-backdrop min-h-screen">
       <AppHeader
         userName={session?.user?.name ?? undefined}
         role={session?.user?.role}
@@ -52,51 +55,86 @@ export default async function PatientDashboardPage() {
         ]}
       />
 
-      <section className="relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-64"
-          style={{
-            background:
-              "linear-gradient(180deg, var(--color-primary)/0.10 0%, transparent 100%)",
-          }}
-        />
-        <div className="relative z-10 mx-auto max-w-5xl px-6 pt-10 pb-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+      <section className="mx-auto max-w-5xl px-5 pt-10 pb-8 sm:px-6">
+        <div className="animate-fade-up flex flex-wrap items-end justify-between gap-5">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[10px] font-bold tracking-widest text-primary uppercase">
+              <SparkIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              Patient Dashboard
+            </span>
+            <h1 className="font-editorial mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+              Hi, {session?.user?.name?.split(" ")[0] ?? "there"}
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">
+              Broadcast a medicine list once — every verified pharmacy around you responds at the same time.
+            </p>
+          </div>
+          <Link
+            href="/dashboard/new"
+            className="btn-shimmer inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <PlusIcon className="h-4 w-4" aria-hidden="true" />
+            New request
+          </Link>
+        </div>
+
+        {/* Summary Stat Strip */}
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-surface/90 p-4 shadow-sm backdrop-blur-sm">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
+              <BroadcastIcon className="h-5 w-5" aria-hidden="true" />
+            </span>
             <div>
-              <p className="font-mono text-xs tracking-widest text-primary uppercase">
-                Your dashboard
+              <p className="font-display text-2xl leading-none font-bold text-ink">
+                {live.length}
               </p>
-              <h1 className="font-display mt-2 text-3xl font-semibold text-ink sm:text-4xl">
-                Hi, {session?.user?.name?.split(" ")[0] ?? "there"}
-              </h1>
-              <p className="mt-2 max-w-xl text-sm text-ink-muted">
-                Broadcast a medicine list once — every verified pharmacy
-                around you responds at the same time.
+              <p className="mt-1 text-xs font-medium text-ink-muted">
+                Active broadcasts
               </p>
             </div>
-            <Link
-              href="/dashboard/new"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <PlusIcon className="h-4 w-4" />
-              New request
-            </Link>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-surface/90 p-4 shadow-sm backdrop-blur-sm">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-success/15 text-success">
+              <CheckSealIcon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="font-display text-2xl leading-none font-bold text-ink">
+                {completedCount}
+              </p>
+              <p className="mt-1 text-xs font-medium text-ink-muted">
+                Confirmed &amp; fulfilled
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-surface/90 p-4 shadow-sm backdrop-blur-sm">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+              <ClockIcon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="font-display text-2xl leading-none font-bold text-ink">
+                {requests.length}
+              </p>
+              <p className="mt-1 text-xs font-medium text-ink-muted">
+                Total requests
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-6 pb-16">
+      <section className="mx-auto max-w-5xl px-5 pb-20 sm:px-6">
         {live.length > 0 ? (
           <div className="mb-10">
-            <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-ink">
-              <span className="relative flex h-2.5 w-2.5">
+            <h2 className="font-display flex items-center gap-2.5 text-lg font-bold text-ink">
+              <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" />
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" />
               </span>
               Live now
             </h2>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            <ul className="mt-3.5 grid gap-4 sm:grid-cols-2">
               {live.map((request) => (
                 <RequestCard
                   key={request._id.toString()}
@@ -109,11 +147,11 @@ export default async function PatientDashboardPage() {
         ) : null}
 
         <div>
-          <div className="flex items-end justify-between">
-            <h2 className="font-display text-lg font-semibold text-ink">
+          <div className="flex items-end justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-ink">
               {live.length > 0 ? "Previous requests" : "Your requests"}
             </h2>
-            <p className="text-xs text-ink-muted">
+            <p className="text-xs font-medium text-ink-muted">
               Showing {Math.min(past.length, 10)} most recent
             </p>
           </div>
@@ -128,24 +166,23 @@ export default async function PatientDashboardPage() {
                 action={
                   <Link
                     href="/dashboard/new"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5"
+                    className="btn-shimmer inline-flex items-center gap-1.5 rounded-full bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground shadow-md shadow-primary/20 transition-all hover:-translate-y-0.5"
                   >
-                    <PlusIcon className="h-4 w-4" />
+                    <PlusIcon className="h-4 w-4" aria-hidden="true" />
                     Create your first request
                   </Link>
                 }
               />
             </div>
           ) : past.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-border bg-surface p-6">
+            <div className="mt-4 rounded-2xl border border-border bg-surface/90 p-6 shadow-sm">
               <Skeleton className="h-4 w-40" />
               <p className="mt-2 text-sm text-ink-muted">
-                Once a request closes (confirmed, expired, or cancelled) it
-                will appear here.
+                Once a request closes (confirmed, expired, or cancelled) it will appear here.
               </p>
             </div>
           ) : (
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            <ul className="mt-4 grid gap-4 sm:grid-cols-2">
               {past.map((request) => (
                 <RequestCard
                   key={request._id.toString()}
@@ -184,34 +221,46 @@ function RequestCard({ request, live }: RequestCardProps) {
     <li>
       <Link
         href={`/dashboard/requests/${request._id.toString()}`}
-        className={`group flex h-full flex-col justify-between rounded-2xl border bg-surface p-5 transition-all hover:-translate-y-0.5 hover:shadow-md ${
+        className={`group relative flex h-full flex-col justify-between overflow-hidden rounded-3xl border bg-surface/95 p-5 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg ${
           live
-            ? "border-accent/40 hover:border-accent"
-            : "border-border hover:border-primary/40"
+            ? "border-accent/45 hover:border-accent hover:shadow-accent/10"
+            : "border-border hover:border-primary/45 hover:shadow-primary/10"
         }`}
       >
+        {live ? (
+          <div className="absolute top-0 left-0 h-1 w-full bg-gradient-to-r from-accent via-warning to-accent" />
+        ) : null}
         <div>
           <div className="flex items-start justify-between gap-3">
-            <p className="line-clamp-2 text-sm font-semibold text-ink">
+            <p className="line-clamp-2 text-sm font-bold text-ink">
               {summary}
             </p>
             <StatusBadge status={request.status} />
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
-            <span>
+          <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <span className="rounded-full bg-surface-muted px-2.5 py-0.5 font-medium">
+              {request.items.length} item{request.items.length === 1 ? "" : "s"}
+            </span>
+            <span className="rounded-full bg-surface-muted px-2.5 py-0.5 font-medium">
               {request.radiusKm} km radius
             </span>
-            <span aria-hidden="true">·</span>
-            <span>
+            <span className="font-medium">
               {live
                 ? `Pickup ${formatRelative(new Date(request.pickupBy))}`
                 : `Pickup ${formatDate(request.pickupBy)}`}
             </span>
           </div>
         </div>
-        <div className="mt-4 flex items-center justify-between text-sm font-semibold text-primary">
-          <span>{live ? "Watch live" : "View request"}</span>
-          <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">
+        <div
+          className={`mt-5 flex items-center justify-between border-t border-border pt-3.5 text-sm font-bold ${
+            live ? "text-accent" : "text-primary"
+          }`}
+        >
+          <span>{live ? "Watch live matches" : "View request details"}</span>
+          <span
+            aria-hidden="true"
+            className="transition-transform group-hover:translate-x-1"
+          >
             →
           </span>
         </div>

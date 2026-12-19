@@ -34,7 +34,8 @@ interface PharmacyRecord {
   owner: {
     id: string;
     name: string;
-    phone: string;
+    email?: string | null;
+    phone?: string | null;
   } | null;
   reliabilityScore: number;
   confirmationAccuracy: number;
@@ -205,24 +206,24 @@ export default function AdminDashboardPage() {
   });
 
   return (
-    <main className="min-h-screen bg-surface-muted/30 pb-20">
+    <main className="app-backdrop min-h-screen pb-20">
       <AppHeader
         role="admin"
         navItems={[{ href: "/admin", label: "Admin Verification Queue" }]}
       />
 
-      <div className="mx-auto max-w-6xl px-6 pt-10">
+      <div className="mx-auto max-w-6xl px-5 pt-10 sm:px-6">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="animate-fade-up flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="font-mono text-xs tracking-widest text-primary uppercase font-semibold flex items-center gap-1.5">
-              <ShieldCheckIcon className="h-4 w-4" />
-              Administrator Trust & Verification Console
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[10px] font-bold tracking-widest text-primary uppercase">
+              <ShieldCheckIcon className="h-3.5 w-3.5" />
+              Administrator Trust &amp; Verification Console
             </span>
-            <h1 className="font-display mt-1 text-3xl font-bold text-ink sm:text-4xl">
+            <h1 className="font-editorial mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
               Pharmacy Verification Queue
             </h1>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
               Review physical store registrations, validate drug licenses and pharmacist credentials, and manage network trust.
             </p>
           </div>
@@ -337,8 +338,8 @@ export default function AdminDashboardPage() {
 
       {/* Modal for Notes (Request Info / Reject / Suspend) */}
       {modalData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 shadow-2xl">
             <h3 className="font-display text-lg font-bold text-ink">
               {modalData.type === "request-info"
                 ? `Request Information: ${modalData.storeName}`
@@ -410,10 +411,20 @@ function StatCard({
           ? "text-warning"
           : "text-ink";
 
+  const accentBar =
+    tone === "accent"
+      ? "bg-accent"
+      : tone === "success"
+        ? "bg-success"
+        : tone === "warning"
+          ? "bg-warning"
+          : "bg-primary/50";
+
   return (
-    <div className="rounded-2xl border border-border bg-surface p-4 text-center shadow-sm">
+    <div className="relative overflow-hidden rounded-2xl border border-border bg-surface/95 p-4 text-center shadow-sm backdrop-blur-sm transition-transform hover:-translate-y-0.5">
+      <div className={`absolute top-0 left-0 h-1 w-full ${accentBar}`} aria-hidden="true" />
       <p className={`font-display text-3xl font-bold ${toneClass}`}>{value}</p>
-      <p className="mt-1 text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
+      <p className="mt-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
         {label}
       </p>
     </div>
@@ -555,9 +566,15 @@ function PharmacyReviewCard({
               <strong className="text-ink">{pharmacy.owner?.name ?? "—"}</strong>
             </p>
             <p>
-              <span className="text-ink-muted">Phone Number:</span>{" "}
-              <strong className="text-ink">+91 {pharmacy.owner?.phone ?? "—"}</strong>
+              <span className="text-ink-muted">Email:</span>{" "}
+              <strong className="text-ink">{pharmacy.owner?.email ?? "—"}</strong>
             </p>
+            {pharmacy.owner?.phone ? (
+              <p>
+                <span className="text-ink-muted">Phone Number:</span>{" "}
+                <strong className="text-ink">+91 {pharmacy.owner.phone}</strong>
+              </p>
+            ) : null}
             <p>
               <span className="text-ink-muted">Hours:</span>{" "}
               <strong className="text-ink">

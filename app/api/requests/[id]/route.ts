@@ -8,6 +8,7 @@ import { Order } from "@/models/Order";
 import { haversineDistanceKm } from "@/lib/geospatial";
 import { computeMatchScore } from "@/lib/matching";
 import { AVAILABILITY_FRESH_MINUTES } from "@/lib/constants";
+import { advanceSimulatedResponses } from "@/lib/simulator";
 
 interface RouteContext {
   params: { id: string };
@@ -25,6 +26,10 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 
   try {
     await connectDb();
+    // Advance any due prototype responses from virtual-city simulated stores.
+    await advanceSimulatedResponses(params.id).catch((simErr) =>
+      console.error("[simulator/advance]", simErr)
+    );
     const request = await Request.findById(params.id).lean();
     if (!request) {
       return NextResponse.json({ error: "Request not found." }, { status: 404 });
@@ -130,6 +135,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
         id: request._id.toString(),
         items: request.items,
         radiusKm: request.radiusKm,
+        location: center,
         pickupBy: request.pickupBy.toISOString(),
         expiresAt: request.expiresAt.toISOString(),
         status: request.status,

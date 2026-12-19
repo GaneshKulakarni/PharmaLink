@@ -65,6 +65,8 @@ export interface IPharmacy {
   averageResponseSeconds: number; // rolling average response time
   totalOrders: number;
   isVerified: boolean; // convenience flag == verification.status === "verified"
+  /** True for virtual-city prototype stores that auto-respond for testing. */
+  isSimulated?: boolean;
   verification: IPharmacyVerification;
   createdAt: Date;
   updatedAt: Date;
@@ -128,6 +130,7 @@ const pharmacySchema = new Schema<IPharmacy>(
     averageResponseSeconds: { type: Number, default: 0, min: 0 },
     totalOrders: { type: Number, default: 0, min: 0 },
     isVerified: { type: Boolean, default: false, index: true },
+    isSimulated: { type: Boolean, default: false, index: true },
     verification: {
       status: {
         type: String,

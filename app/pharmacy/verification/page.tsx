@@ -115,9 +115,9 @@ export default function PharmacyVerificationPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-surface-muted/30">
-        <AppHeader />
-        <div className="mx-auto max-w-3xl px-6 py-12 space-y-4">
+      <main className="app-backdrop min-h-screen">
+        <AppHeader role="pharmacy" />
+        <div className="mx-auto max-w-3xl px-5 py-12 space-y-4 sm:px-6">
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-40 w-full" />
           <Skeleton className="h-40 w-full" />
@@ -128,9 +128,9 @@ export default function PharmacyVerificationPage() {
 
   if (!pharmacy) {
     return (
-      <main className="min-h-screen bg-surface-muted/30">
-        <AppHeader />
-        <div className="mx-auto max-w-2xl px-6 py-16 text-center">
+      <main className="app-backdrop min-h-screen">
+        <AppHeader role="pharmacy" />
+        <div className="mx-auto max-w-2xl px-5 py-16 text-center sm:px-6">
           <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-accent mb-4">
             <StoreIcon className="h-8 w-8" />
           </div>
@@ -156,25 +156,32 @@ export default function PharmacyVerificationPage() {
   const needsInfo = pharmacy.verificationStatus === "needs_more_information";
 
   return (
-    <main className="min-h-screen bg-surface-muted/30 pb-20">
+    <main className="app-backdrop min-h-screen pb-20">
       <AppHeader
+        role="pharmacy"
         navItems={[
           { href: "/pharmacy/verification", label: "Verification Status" },
-          ...(isVerified ? [{ href: "/pharmacy", label: "Incoming Requests" }] : []),
+          ...(isVerified
+            ? [
+                { href: "/pharmacy", label: "Incoming Requests" },
+                { href: "/pharmacy/inventory", label: "Inventory" },
+                { href: "/pharmacy/orders", label: "Active Pickups" },
+              ]
+            : []),
         ]}
       />
 
-      <div className="mx-auto max-w-3xl px-6 pt-10">
+      <div className="mx-auto max-w-3xl px-5 pt-10 sm:px-6">
         {/* Status Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="animate-fade-up flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs tracking-widest text-primary uppercase font-semibold">
-                Trust & Verification Pipeline
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[10px] font-bold tracking-widest text-primary uppercase">
+                Trust &amp; Verification Pipeline
               </span>
               <StatusBadge status={pharmacy.verificationStatus} kind="verification" />
             </div>
-            <h1 className="font-display mt-1 text-3xl font-bold text-ink">
+            <h1 className="font-editorial mt-3 text-3xl font-bold tracking-tight text-ink">
               {pharmacy.storeName}
             </h1>
             <p className="mt-1 text-xs text-ink-muted">
@@ -185,7 +192,7 @@ export default function PharmacyVerificationPage() {
           {isVerified && (
             <Link
               href="/pharmacy"
-              className="inline-flex items-center gap-2 rounded-xl bg-success px-5 py-2.5 font-semibold text-white shadow-md shadow-success/20 hover:bg-success/90"
+              className="btn-shimmer inline-flex items-center gap-2 rounded-full bg-success px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-success/20 transition hover:-translate-y-0.5 hover:bg-success/90"
             >
               Open Pharmacy Dashboard →
             </Link>

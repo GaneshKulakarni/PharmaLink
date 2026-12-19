@@ -27,7 +27,7 @@ export default async function RequestDetailPage({
   }
 
   return (
-    <main className="min-h-screen bg-surface-muted/30">
+    <main className="app-backdrop min-h-screen">
       <AppHeader
         userName={session?.user?.name ?? undefined}
         role={session?.user?.role}
@@ -37,15 +37,18 @@ export default async function RequestDetailPage({
         ]}
       />
 
-      <section className="mx-auto max-w-3xl px-6 py-8">
+      <section className="mx-auto max-w-4xl px-5 pt-8 pb-20 sm:px-6">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1 text-sm font-medium text-ink-muted transition-colors hover:text-primary"
+          className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/80 px-3.5 py-1.5 text-xs font-semibold text-ink-muted backdrop-blur-md transition hover:border-primary/40 hover:text-ink"
         >
-          <span aria-hidden="true">←</span> All requests
+          <span aria-hidden="true" className="transition-transform group-hover:-translate-x-0.5">
+            ←
+          </span>
+          All requests
         </Link>
 
-        <div className="mt-4">
+        <div className="mt-5">
           <LiveMatching
             requestId={params.id}
             pickupBy={new Date(request.pickupBy).toISOString()}

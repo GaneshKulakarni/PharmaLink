@@ -24,6 +24,22 @@ export default withAuth(
       return NextResponse.redirect(new URL("/login", req.url));
     }
 
+    // Returning signed-in users visiting /login go straight to their workspace
+    // without having to re-login (unless explicitly switching via ?switch=1).
+    if (
+      pathname === "/login" &&
+      req.nextauth.token &&
+      req.nextUrl.searchParams.get("switch") !== "1"
+    ) {
+      const dest =
+        role === "admin"
+          ? "/admin"
+          : role === "pharmacy"
+            ? "/pharmacy"
+            : "/dashboard";
+      return NextResponse.redirect(new URL(dest, req.url));
+    }
+
     return NextResponse.next();
   },
   {

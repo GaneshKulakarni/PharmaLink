@@ -22,7 +22,7 @@ export default async function PharmacyDashboardPage() {
   }
 
   return (
-    <main className="min-h-screen bg-surface-muted/30">
+    <main className="app-backdrop min-h-screen">
       <AppHeader
         userName={session?.user?.name ?? undefined}
         role={session?.user?.role}
@@ -33,20 +33,19 @@ export default async function PharmacyDashboardPage() {
         ]}
       />
 
-      <section className="mx-auto max-w-3xl px-6 py-10">
-        <p className="font-mono text-xs tracking-widest text-accent uppercase">
-          <span className="inline-flex items-center gap-1.5">
-            <StoreIcon className="h-3.5 w-3.5" />
-            Pharmacy
+      <section className="mx-auto max-w-4xl px-5 pt-10 pb-20 sm:px-6">
+        <div className="animate-fade-up">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3 py-1 font-mono text-[10px] font-bold tracking-widest text-accent uppercase">
+            <StoreIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            Pharmacy Queue
           </span>
-        </p>
-        <h1 className="font-display mt-2 text-3xl font-semibold text-ink sm:text-4xl">
-          Answer patient requests
-        </h1>
-        <p className="mt-2 max-w-xl text-sm text-ink-muted">
-          Tick available medicines per request. Once a patient confirms your
-          store, the items are reserved for their pickup.
-        </p>
+          <h1 className="font-editorial mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+            Answer patient requests
+          </h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">
+            Tick available medicines per request. Once a patient confirms your store, the items are reserved for their pickup.
+          </p>
+        </div>
 
         <div className="mt-8">
           <IncomingRequests />

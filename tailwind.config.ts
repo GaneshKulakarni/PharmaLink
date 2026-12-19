@@ -11,25 +11,25 @@ const config: Config = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: "var(--color-primary)",
-          foreground: "var(--color-primary-foreground)",
+          DEFAULT: "rgb(var(--color-primary-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--color-primary-foreground-rgb) / <alpha-value>)",
         },
         accent: {
-          DEFAULT: "var(--color-accent)",
-          foreground: "var(--color-accent-foreground)",
+          DEFAULT: "rgb(var(--color-accent-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--color-accent-foreground-rgb) / <alpha-value>)",
         },
         surface: {
-          DEFAULT: "var(--color-surface)",
-          muted: "var(--color-surface-muted)",
+          DEFAULT: "rgb(var(--color-surface-rgb) / <alpha-value>)",
+          muted: "rgb(var(--color-surface-muted-rgb) / <alpha-value>)",
         },
         ink: {
-          DEFAULT: "var(--color-ink)",
-          muted: "var(--color-ink-muted)",
+          DEFAULT: "rgb(var(--color-ink-rgb) / <alpha-value>)",
+          muted: "rgb(var(--color-ink-muted-rgb) / <alpha-value>)",
         },
-        success: "var(--color-success)",
-        warning: "var(--color-warning)",
-        danger: "var(--color-danger)",
-        border: "var(--color-border)",
+        success: "rgb(var(--color-success-rgb) / <alpha-value>)",
+        warning: "rgb(var(--color-warning-rgb) / <alpha-value>)",
+        danger: "rgb(var(--color-danger-rgb) / <alpha-value>)",
+        border: "rgb(var(--color-border-rgb) / <alpha-value>)",
         brand: {
           50: "#F0FDF4",
           100: "#DCFCE7",

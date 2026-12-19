@@ -1,12 +1,13 @@
 import { Schema, model, models, type Model } from "mongoose";
 
 /**
- * One-time passcode record (PRD §23 phone-first OTP auth).
+ * One-time verification code record (Email OTP auth).
  * Only a bcrypt hash of the code is stored — never the plaintext.
  * Single-use: `consumedAt` is set atomically on successful verify.
  */
 export interface IOtpVerification {
-  phone: string;
+  email: string;
+  phone?: string; // legacy optional field
   codeHash: string;
   expiresAt: Date;
   attempts: number;
@@ -16,7 +17,8 @@ export interface IOtpVerification {
 
 const otpSchema = new Schema<IOtpVerification>(
   {
-    phone: { type: String, required: true, index: true },
+    email: { type: String, required: true, lowercase: true, trim: true, index: true },
+    phone: { type: String, index: true },
     codeHash: { type: String, required: true },
     expiresAt: { type: Date, required: true, index: true },
     attempts: { type: Number, default: 0 },
@@ -25,7 +27,7 @@ const otpSchema = new Schema<IOtpVerification>(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
-otpSchema.index({ phone: 1, createdAt: -1 });
+otpSchema.index({ email: 1, createdAt: -1 });
 
 export const OtpVerification: Model<IOtpVerification> =
   (models.OtpVerification as Model<IOtpVerification>) ||

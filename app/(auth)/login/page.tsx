@@ -4,35 +4,45 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { AuthShell } from "@/components/auth/AuthShell";
-import { phoneSchema, otpSchema } from "@/lib/validation";
+import { emailSchema, otpSchema } from "@/lib/validation";
 import type { UserRole } from "@/models/User";
-import { AdminIcon, StoreIcon, UserIcon, ShieldCheckIcon } from "@/components/icons";
+import {
+  AdminIcon,
+  StoreIcon,
+  UserIcon,
+  ShieldCheckIcon,
+  ArrowRightIcon,
+} from "@/components/icons";
 
 const ROLE_OPTIONS: {
   value: UserRole;
   label: string;
+  tag: string;
   description: string;
   icon: typeof UserIcon;
-  tone: string;
+  tone: "primary" | "accent" | "muted";
 }[] = [
   {
     value: "patient",
-    label: "Patient / Consumer",
-    description: "Search, compare, and reserve medicines at verified nearby pharmacies.",
+    label: "Patient / Caregiver",
+    tag: "Popular",
+    description: "Broadcast a medicine list and reserve stock at verified nearby stores.",
     icon: UserIcon,
     tone: "primary",
   },
   {
     value: "pharmacy",
     label: "Pharmacy Owner",
-    description: "Onboard your store, verify license & pharmacist credentials, and fulfill orders.",
+    tag: "Partner",
+    description: "Onboard your store, verify license credentials, and confirm reservations.",
     icon: StoreIcon,
     tone: "accent",
   },
   {
     value: "admin",
     label: "Admin / Verifier",
-    description: "Existing admin accounts only (provisioned by the network operator) — new phone numbers cannot self-register as admin.",
+    tag: "Restricted",
+    description: "Existing provisioned admin accounts only — new emails cannot self-register.",
     icon: AdminIcon,
     tone: "muted",
   },
@@ -40,14 +50,17 @@ const ROLE_OPTIONS: {
 
 export default function LoginPage() {
   const router = useRouter();
-  const [step, setStep] = useState<"phone" | "otp">("phone");
+  const [step, setStep] = useState<"email" | "otp">("email");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [role, setRole] = useState<UserRole>("patient");
   const [otp, setOtp] = useState("");
+  const [delivery, setDelivery] = useState<"resend" | "console" | null>(null);
   const [loading, setLoading] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   // Preselect the role from landing-page links (?role=pharmacy etc.).
   useEffect(() => {
@@ -57,36 +70,88 @@ export default function LoginPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [resendCooldown]);
+
+  const trimmedEmail = email.trim().toLowerCase();
+  const isEmailValid = emailSchema.safeParse(trimmedEmail).success;
+
+  const requestOtpCode = async () => {
+    const res = await fetch("/api/auth/otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: trimmedEmail }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        ok: false,
+        delivery: null as "resend" | "console" | null,
+        error: body?.error ?? "Could not send the verification code. Please try again.",
+      };
+    }
+    return {
+      ok: true,
+      delivery: (body?.data?.delivery as "resend" | "console" | undefined) ?? null,
+      error: null,
+    };
+  };
+
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
 
-    const phoneResult = phoneSchema.safeParse(phone);
-    if (!phoneResult.success) {
-      setError("Please enter a valid 10-digit Indian mobile number (e.g., 9876543210).");
+    const emailResult = emailSchema.safeParse(trimmedEmail);
+    if (!emailResult.success) {
+      setError("Please enter a valid email address (e.g., name@example.com).");
       return;
     }
 
     if (name.trim().length < 2) {
-      setError("Please enter your name.");
+      setError("Please enter your full name.");
       return;
     }
 
     setSendingOtp(true);
     try {
-      const res = await fetch("/api/auth/otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phone.trim() }),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(body?.error ?? "Could not send the OTP. Please try again.");
+      const result = await requestOtpCode();
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
+      setDelivery(result.delivery);
+      setEmail(emailResult.data);
       setStep("otp");
+      setResendCooldown(30);
     } catch {
-      setError("Network error while sending the OTP. Please try again.");
+      setError("Network error while sending the verification code. Please try again.");
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || sendingOtp) return;
+    setError(null);
+    setInfo(null);
+    setSendingOtp(true);
+    try {
+      const result = await requestOtpCode();
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setDelivery(result.delivery);
+      setInfo("A fresh 6-digit verification code has been sent.");
+      setResendCooldown(30);
+    } catch {
+      setError("Network error while resending the code. Please try again.");
     } finally {
       setSendingOtp(false);
     }
@@ -95,10 +160,11 @@ export default function LoginPage() {
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
 
     const otpResult = otpSchema.safeParse(otp);
     if (!otpResult.success) {
-      setError("Enter a 6-digit OTP code (e.g. 123456).");
+      setError("Enter the 6-digit verification code sent to your email.");
       return;
     }
 
@@ -106,7 +172,7 @@ export default function LoginPage() {
 
     try {
       const result = await signIn("credentials", {
-        phone: phone.trim(),
+        email: trimmedEmail,
         name: name.trim(),
         role,
         otp: otp.trim(),
@@ -114,12 +180,11 @@ export default function LoginPage() {
       });
 
       if (!result || result.error) {
-        setError("Authentication failed. Please check your credentials and try again.");
+        setError("Invalid or expired verification code. Please try again.");
         setLoading(false);
         return;
       }
 
-      // Read current session to determine routing
       const sessionRes = await fetch("/api/auth/session");
       const sessionData = await sessionRes.json().catch(() => null);
       const userRole = sessionData?.user?.role as UserRole | undefined;
@@ -129,10 +194,9 @@ export default function LoginPage() {
       } else if (userRole === "admin") {
         router.push("/admin");
       } else if (userRole === "pharmacy") {
-        // Check pharmacy profile status
         const profileRes = await fetch("/api/pharmacy/register");
         const profileData = await profileRes.json().catch(() => null);
-        
+
         if (!profileData?.data) {
           router.push("/pharmacy/registration");
         } else if (profileData.data.verificationStatus !== "verified") {
@@ -153,47 +217,93 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      badge="Verified Pharmacy Network"
-      title={step === "phone" ? "Sign in to PharmaLink" : "Verify Mobile Number"}
+      badge="Email Verification"
+      title={step === "email" ? "Sign in or create account" : "Verify your email"}
       subtitle={
-        step === "phone"
-          ? "Enter your mobile number to receive a one-time passcode. New accounts are provisioned automatically."
-          : `We sent a 6-digit verification code to +91 ${phone}.`
+        step === "email"
+          ? "Enter your valid email address to receive a one-time 6-digit code. New accounts are created automatically after verification."
+          : `We sent a 6-digit verification code to ${email}.`
       }
     >
-      {step === "phone" ? (
-        <form onSubmit={handleSendOtp} className="space-y-5">
+      {/* Compact 2-Step Progress Indicator */}
+      <div className="mb-6 flex items-center gap-2 text-[11px] font-bold">
+        <div
+          className={`flex flex-1 items-center gap-2 rounded-full border px-3 py-1.5 transition-colors ${
+            step === "email"
+              ? "border-primary/40 bg-primary/10 text-primary"
+              : "border-success/30 bg-success/10 text-success"
+          }`}
+        >
+          <span
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${
+              step === "email"
+                ? "bg-primary text-primary-foreground"
+                : "bg-success text-primary-foreground"
+            }`}
+          >
+            {step === "email" ? "1" : "✓"}
+          </span>
+          <span className="truncate">Email &amp; Role</span>
+        </div>
+        <div className="h-px w-4 shrink-0 bg-border" aria-hidden="true" />
+        <div
+          className={`flex flex-1 items-center gap-2 rounded-full border px-3 py-1.5 transition-colors ${
+            step === "otp"
+              ? "border-primary/40 bg-primary/10 text-primary"
+              : "border-border bg-surface-muted/60 text-ink-muted"
+          }`}
+        >
+          <span
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${
+              step === "otp"
+                ? "bg-primary text-primary-foreground"
+                : "bg-border text-ink-muted"
+            }`}
+          >
+            2
+          </span>
+          <span className="truncate">Verify Code</span>
+        </div>
+      </div>
+
+      {step === "email" ? (
+        <form onSubmit={handleSendOtp} className="space-y-4">
           <div>
-            <label
-              htmlFor="login-phone"
-              className="mb-1.5 block text-sm font-medium text-ink"
-            >
-              Mobile number
-            </label>
-            <div className="flex h-11 overflow-hidden rounded-lg border border-border bg-surface transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
-              <span className="flex items-center border-r border-border bg-surface-muted px-3 text-sm font-semibold text-ink-muted">
-                +91
-              </span>
-              <input
-                id="login-phone"
-                type="tel"
-                autoComplete="tel"
-                inputMode="numeric"
-                maxLength={10}
-                placeholder="9876543210"
-                value={phone}
-                disabled={loading}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                className="w-full px-3 text-base text-ink placeholder:text-ink-muted/60 focus:outline-none disabled:opacity-50"
-                required
-              />
+            <div className="mb-1.5 flex items-center justify-between">
+              <label
+                htmlFor="login-email"
+                className="block text-xs font-bold tracking-wide text-ink uppercase"
+              >
+                Email address
+              </label>
+              {email.length > 0 ? (
+                <span
+                  className={`text-[11px] font-semibold ${
+                    isEmailValid ? "text-success" : "text-ink-muted"
+                  }`}
+                >
+                  {isEmailValid ? "Valid email ✓" : "Enter a valid email"}
+                </span>
+              ) : null}
             </div>
+            <input
+              id="login-email"
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              placeholder="you@example.com"
+              value={email}
+              disabled={loading || sendingOtp}
+              onChange={(e) => setEmail(e.target.value)}
+              className="h-12 w-full rounded-xl border border-border bg-surface-muted/40 px-3.5 text-base text-ink placeholder:text-ink-muted/50 transition focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/25 focus:outline-none disabled:opacity-50"
+              required
+            />
           </div>
 
           <div>
             <label
               htmlFor="login-name"
-              className="mb-1.5 block text-sm font-medium text-ink"
+              className="mb-1.5 block text-xs font-bold tracking-wide text-ink uppercase"
             >
               Full name
             </label>
@@ -203,16 +313,16 @@ export default function LoginPage() {
               autoComplete="name"
               placeholder="e.g. Ramesh Kumar"
               value={name}
-              disabled={loading}
+              disabled={loading || sendingOtp}
               onChange={(e) => setName(e.target.value)}
-              className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-base text-ink placeholder:text-ink-muted/60 transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:opacity-50"
+              className="h-12 w-full rounded-xl border border-border bg-surface-muted/40 px-3.5 text-base text-ink placeholder:text-ink-muted/50 transition focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/25 focus:outline-none disabled:opacity-50"
               required
             />
           </div>
 
-          <fieldset>
-            <legend className="mb-2 block text-sm font-medium text-ink">
-              Select your account role
+          <fieldset className="pt-1">
+            <legend className="mb-2 block text-xs font-bold tracking-wide text-ink uppercase">
+              Choose your role
             </legend>
             <div className="grid gap-2.5">
               {ROLE_OPTIONS.map((option) => {
@@ -221,10 +331,10 @@ export default function LoginPage() {
                 return (
                   <label
                     key={option.value}
-                    className={`group flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all ${
+                    className={`group relative flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition-all ${
                       selected
-                        ? "border-primary bg-primary/5 shadow-sm shadow-primary/10"
-                        : "border-border bg-surface hover:border-primary/40"
+                        ? "border-primary bg-primary/10 shadow-sm shadow-primary/10 ring-1 ring-primary/30"
+                        : "border-border bg-surface-muted/30 hover:border-primary/40 hover:bg-surface-muted/60"
                     }`}
                   >
                     <input
@@ -232,28 +342,39 @@ export default function LoginPage() {
                       name="role"
                       value={option.value}
                       checked={selected}
-                      disabled={loading}
+                      disabled={loading || sendingOtp}
                       onChange={() => setRole(option.value)}
                       className="sr-only"
                     />
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                         selected
-                          ? "bg-primary text-primary-foreground"
+                          ? "bg-primary text-primary-foreground shadow-sm"
                           : option.tone === "accent"
-                            ? "bg-accent/10 text-accent"
+                            ? "bg-accent/15 text-accent"
                             : option.tone === "muted"
-                              ? "bg-ink-muted/10 text-ink-muted"
-                              : "bg-primary/10 text-primary"
+                              ? "bg-surface-muted text-ink-muted"
+                              : "bg-primary/15 text-primary"
                       }`}
                     >
                       <Icon className="h-5 w-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-ink">
-                        {option.label}
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-ink">
+                          {option.label}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${
+                            selected
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-surface-muted text-ink-muted"
+                          }`}
+                        >
+                          {selected ? "Selected" : option.tag}
+                        </span>
                       </span>
-                      <span className="mt-0.5 block text-xs text-ink-muted">
+                      <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
                         {option.description}
                       </span>
                     </span>
@@ -266,7 +387,7 @@ export default function LoginPage() {
           {error ? (
             <p
               role="alert"
-              className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+              className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-semibold text-danger"
             >
               {error}
             </p>
@@ -274,82 +395,129 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading || sendingOtp || phone.length < 10}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-base font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60"
+            disabled={loading || sendingOtp || !isEmailValid}
+            className="btn-shimmer group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {sendingOtp ? "Sending code…" : "Send Verification Code →"}
+            <span>{sendingOtp ? "Sending code…" : "Send verification code"}</span>
+            {!sendingOtp ? (
+              <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            ) : null}
           </button>
         </form>
       ) : (
         <form onSubmit={handleVerifyOtp} className="space-y-5">
-          {/* Test mode banner */}
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-primary">
-            <p className="font-semibold flex items-center gap-1.5">
+          <div className="rounded-2xl border border-primary/25 bg-primary/10 p-3.5 text-xs">
+            <p className="flex items-center gap-1.5 font-bold text-primary">
               <ShieldCheckIcon className="h-4 w-4" />
-              One-time passcode sent
+              {delivery === "console"
+                ? "Code generated (dev console mode)"
+                : "Verification code sent to your inbox"}
             </p>
-            <p className="mt-1 text-ink-muted">
-              Enter the 6-digit code sent to +91 {phone}. It expires in 10 minutes and can be used once.
-              In local development (SMS_PROVIDER=console) the code is printed in the server terminal.
+            <p className="mt-1 leading-relaxed text-ink-muted">
+              {delivery === "console" ? (
+                <>
+                  Email delivery is in local mode (
+                  <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-ink">
+                    EMAIL_PROVIDER=console
+                  </code>
+                  ). Check your server terminal for the 6-digit code, or set{" "}
+                  <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-ink">
+                    RESEND_API_KEY
+                  </code>{" "}
+                  in <code className="font-mono text-[11px] text-ink">.env.local</code> to send real emails.
+                </>
+              ) : (
+                <>
+                  Check your inbox (and spam folder) for a 6-digit code sent to{" "}
+                  <strong className="text-ink">{email}</strong>. It expires in 10 minutes and can only be used once.
+                </>
+              )}
             </p>
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="mb-1.5 flex items-center justify-between">
               <label
                 htmlFor="login-otp"
-                className="block text-sm font-medium text-ink"
+                className="block text-xs font-bold tracking-wide text-ink uppercase"
               >
-                6-digit OTP
+                6-digit verification code
               </label>
               <button
                 type="button"
-                onClick={() => setStep("phone")}
-                className="text-xs font-semibold text-primary hover:underline"
+                onClick={() => {
+                  setStep("email");
+                  setError(null);
+                  setInfo(null);
+                  setOtp("");
+                }}
+                className="text-xs font-bold text-primary hover:underline"
               >
-                Change number
+                Change email
               </button>
             </div>
             <input
               id="login-otp"
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
               autoFocus
-              placeholder="123456"
+              placeholder="• • • • • •"
               value={otp}
               disabled={loading}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-              className="font-mono h-12 w-full rounded-lg border border-border bg-surface px-3 text-center text-2xl font-bold tracking-[0.4em] text-ink transition focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:opacity-50"
+              className="h-14 w-full rounded-2xl border border-border bg-surface-muted/40 px-4 text-center font-mono text-2xl font-bold tracking-[0.45em] text-ink placeholder:tracking-[0.25em] placeholder:text-ink-muted/40 transition focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/25 focus:outline-none disabled:opacity-50"
               required
             />
           </div>
 
+          {info ? (
+            <p className="rounded-xl border border-success/30 bg-success/10 px-3.5 py-2.5 text-xs font-semibold text-success">
+              {info}
+            </p>
+          ) : null}
+
           {error ? (
             <p
               role="alert"
-              className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+              className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-semibold text-danger"
             >
               {error}
             </p>
           ) : null}
 
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <button
               type="submit"
               disabled={loading || otp.length !== 6}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-base font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:translate-y-0 disabled:opacity-60"
+              className="btn-shimmer inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:-translate-y-0.5 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55"
             >
-              {loading ? "Verifying…" : "Verify & Sign In"}
+              {loading ? "Verifying…" : "Verify & sign in"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setStep("phone")}
-              className="inline-flex w-full items-center justify-center py-2 text-xs font-medium text-ink-muted hover:text-ink"
-            >
-              ← Back to mobile entry
-            </button>
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("email");
+                  setError(null);
+                  setInfo(null);
+                  setOtp("");
+                }}
+                className="font-semibold text-ink-muted transition hover:text-ink"
+              >
+                ← Back to details
+              </button>
+              <button
+                type="button"
+                disabled={resendCooldown > 0 || sendingOtp}
+                onClick={handleResendOtp}
+                className="font-bold text-primary transition hover:underline disabled:cursor-not-allowed disabled:text-ink-muted disabled:no-underline"
+              >
+                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+              </button>
+            </div>
           </div>
         </form>
       )}

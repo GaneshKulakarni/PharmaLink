@@ -89,7 +89,8 @@ export async function GET() {
           ? {
               id: owner._id.toString(),
               name: owner.name,
-              phone: owner.phone,
+              email: owner.email ?? null,
+              phone: owner.phone ?? null,
             }
           : null,
         reliabilityScore: p.reliabilityScore ?? 90,

@@ -5,6 +5,11 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MedicineSearch } from "@/components/request/MedicineSearch";
+import { VirtualCityMap } from "@/components/request/VirtualCityMap";
+import {
+  VIRTUAL_CITY_CENTER,
+  VIRTUAL_CITY_DISTRICTS,
+} from "@/lib/virtual-city";
 import {
   DEFAULT_RADIUS_KM,
   PICKUP_DEADLINE_MINUTES,
@@ -80,8 +85,9 @@ export function RequestWizard() {
   const effectivePickupMinutes = useCustomTime
     ? customTimeToMinutes(customTime)
     : pickupMinutes;
-  const [lat, setLat] = useState(DEMO_LOCATIONS[0].lat);
-  const [lng, setLng] = useState(DEMO_LOCATIONS[0].lng);
+  const [lat, setLat] = useState<number>(VIRTUAL_CITY_CENTER.lat);
+  const [lng, setLng] = useState<number>(VIRTUAL_CITY_CENTER.lng);
+  const [mapMode, setMapMode] = useState<"virtual" | "real">("virtual");
   const [localityQuery, setLocalityQuery] = useState("");
   const [geocodingLocality, setGeocodingLocality] = useState(false);
   const [localityMessage, setLocalityMessage] = useState<string | null>(null);
@@ -462,83 +468,173 @@ export function RequestWizard() {
       </section>
 
       {/* 4 — Pickup location */}
-      <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
-        <header className="flex items-start gap-3">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <PinIcon className="h-5 w-5" />
-          </span>
-          <div>
-            <h2 className="font-display text-lg font-semibold text-ink">
-              4. Pickup location
-            </h2>
-            <p className="mt-0.5 text-sm text-ink-muted">
-              Click anywhere on the map or drag the pin to set your location.
-            </p>
+      <section className="rounded-3xl border border-border bg-surface p-6 shadow-sm">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <PinIcon className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-lg font-semibold text-ink">
+                4. Pickup location
+              </h2>
+              <p className="mt-0.5 text-sm text-ink-muted">
+                {mapMode === "virtual"
+                  ? "Prototype 5 km virtual city with 14 connected medicals that auto-respond for testing."
+                  : "Click anywhere on the map or drag the pin to set your real location."}
+              </p>
+            </div>
+          </div>
+
+          {/* Map mode switch */}
+          <div
+            role="tablist"
+            aria-label="Map mode"
+            className="inline-flex rounded-xl border border-border bg-surface-muted/70 p-1 text-xs font-semibold"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapMode === "virtual"}
+              onClick={() => setMapMode("virtual")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                mapMode === "virtual"
+                  ? "bg-surface text-primary shadow-sm"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Virtual City (5 km)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapMode === "real"}
+              onClick={() => setMapMode("real")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                mapMode === "real"
+                  ? "bg-surface text-primary shadow-sm"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Real Map
+            </button>
           </div>
         </header>
 
-        {/* Locality / pincode search — fallback when GPS or map taps are hard (PRD §13 #8) */}
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={localityQuery}
-            onChange={(e) => setLocalityQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void searchLocality();
-              }
-            }}
-            placeholder="Search locality or pincode — e.g. Kukatpally, 500072"
-            aria-label="Search locality or pincode"
-            className="h-10 min-w-64 flex-1 rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => void searchLocality()}
-            disabled={geocodingLocality}
-            className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
-          >
-            {geocodingLocality ? "Searching…" : "Find"}
-          </button>
-        </div>
-        {localityMessage ? <p className="mt-2 text-xs text-ink-muted">{localityMessage}</p> : null}
+        {mapMode === "virtual" ? (
+          <>
+            <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs text-ink-muted">
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary uppercase">
+                Sandbox Mode
+              </span>
+              <span>
+                All 14 virtual medicals respond automatically in <strong>3–11 seconds</strong> using seeded inventory so you can test matching, ranking, and pickup codes end-to-end.
+              </span>
+            </div>
 
-        {/* Quick-jump preset buttons — pan the map to that area (demo presets) */}
-        <p className="mt-4 text-[11px] text-ink-muted">
-          Demo presets below — or search your locality above / tap the map for your real location.
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {DEMO_LOCATIONS.map((location) => (
-            <button
-              key={location.label}
-              type="button"
-              onClick={() => {
-                setLat(location.lat);
-                setLng(location.lng);
-              }}
-              className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all ${
-                lat === location.lat && lng === location.lng
-                  ? "border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/20"
-                  : "border-border bg-surface hover:border-primary/40"
-              }`}
-            >
-              {location.label}
-            </button>
-          ))}
-        </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {VIRTUAL_CITY_DISTRICTS.map((district) => {
+                const active =
+                  Math.abs(lat - district.lat) < 0.002 &&
+                  Math.abs(lng - district.lng) < 0.002;
+                return (
+                  <button
+                    key={district.id}
+                    type="button"
+                    onClick={() => {
+                      setLat(district.lat);
+                      setLng(district.lng);
+                    }}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/20"
+                        : "border-border bg-surface text-ink hover:border-primary/40"
+                    }`}
+                  >
+                    {district.label}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Interactive map */}
-        <div className="mt-4">
-          <MapPicker
-            lat={lat}
-            lng={lng}
-            onChange={(newLat, newLng) => {
-              setLat(newLat);
-              setLng(newLng);
-            }}
-          />
-        </div>
+            <div className="mt-4">
+              <VirtualCityMap
+                lat={lat}
+                lng={lng}
+                radiusKm={radiusKm}
+                onChange={(newLat, newLng) => {
+                  setLat(newLat);
+                  setLng(newLng);
+                }}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Locality / pincode search — fallback when GPS or map taps are hard (PRD §13 #8) */}
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={localityQuery}
+                onChange={(e) => setLocalityQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void searchLocality();
+                  }
+                }}
+                placeholder="Search locality or pincode — e.g. Kukatpally, 500072"
+                aria-label="Search locality or pincode"
+                className="h-10 min-w-64 flex-1 rounded-lg border border-border bg-surface px-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => void searchLocality()}
+                disabled={geocodingLocality}
+                className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+              >
+                {geocodingLocality ? "Searching…" : "Find"}
+              </button>
+            </div>
+            {localityMessage ? <p className="mt-2 text-xs text-ink-muted">{localityMessage}</p> : null}
+
+            {/* Quick-jump preset buttons — pan the map to that area (demo presets) */}
+            <p className="mt-4 text-[11px] text-ink-muted">
+              Demo presets below — or search your locality above / tap the map for your real location.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {DEMO_LOCATIONS.map((location) => (
+                <button
+                  key={location.label}
+                  type="button"
+                  onClick={() => {
+                    setLat(location.lat);
+                    setLng(location.lng);
+                  }}
+                  className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition-all ${
+                    lat === location.lat && lng === location.lng
+                      ? "border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/20"
+                      : "border-border bg-surface hover:border-primary/40"
+                  }`}
+                >
+                  {location.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Interactive map */}
+            <div className="mt-4">
+              <MapPicker
+                lat={lat}
+                lng={lng}
+                onChange={(newLat, newLng) => {
+                  setLat(newLat);
+                  setLng(newLng);
+                }}
+              />
+            </div>
+          </>
+        )}
       </section>
 
       {/* 5 — Prescription gate (only when needed) */}
@@ -574,6 +670,9 @@ export function RequestWizard() {
               }}
               className="block w-full text-sm text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary-foreground"
             />
+            <p className="mt-2 text-xs text-ink-muted">
+              Supported formats: <strong className="text-ink">JPG, JPEG, PNG, WebP, PDF</strong> · Max 5 MB per file (up to 5 files)
+            </p>
             {uploading ? (
               <p className="mt-2 text-sm text-ink-muted">Uploading…</p>
             ) : null}
@@ -610,25 +709,23 @@ export function RequestWizard() {
       {/* Portal card — rendered on document.body so no parent stacking context can trap it */}
       {mounted && createPortal(
         <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999 }}>
-          <section className="rounded-2xl border border-primary/30 bg-primary px-4 py-3 text-primary-foreground shadow-xl shadow-primary/25" style={{ minWidth: 260, maxWidth: 340 }}>
+          <section
+            className="rounded-2xl border border-primary/35 bg-surface/95 p-4 text-ink shadow-2xl shadow-black/20 backdrop-blur-xl"
+            style={{ minWidth: 280, maxWidth: 360 }}
+          >
             <div className="flex items-center justify-between gap-3">
               {/* Left: summary text */}
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold leading-snug">
-                  <span className="text-accent">
+                <p className="truncate text-xs font-bold leading-snug text-ink">
+                  <span className="text-primary">
                     {items.length} medicine{items.length === 1 ? "" : "s"}
                   </span>
-                  {" · "}
+                  <span className="text-ink-muted"> · </span>
                   {radiusKm} km radius
                 </p>
-                <p className="text-[11px] leading-snug text-primary-foreground/65">
+                <p className="mt-0.5 text-[11px] font-medium leading-snug text-ink-muted">
                   by {formatPickupTime(effectivePickupMinutes)}
                 </p>
-                {error ? (
-                  <p role="alert" className="mt-0.5 text-[11px] leading-snug text-accent">
-                    {error}
-                  </p>
-                ) : null}
               </div>
 
               {/* Broadcast button */}
@@ -636,12 +733,21 @@ export function RequestWizard() {
                 type="button"
                 onClick={submit}
                 disabled={submitting || items.length === 0}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-surface px-3.5 py-2 text-xs font-semibold text-primary shadow transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:-translate-y-0.5 hover:opacity-95 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {submitting ? "Sending…" : "Broadcast"}
                 <span aria-hidden="true">→</span>
               </button>
             </div>
+
+            {error ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[11px] font-semibold leading-snug text-danger"
+              >
+                {error}
+              </p>
+            ) : null}
           </section>
         </div>,
         document.body

@@ -1,23 +1,101 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { Reveal } from "@/components/shared/Reveal";
+import { LogoMark } from "@/components/icons";
+import { APP_NAME } from "@/lib/constants";
+import type { UserRole } from "@/models/User";
+
+interface UpcomingRequestSummary {
+  id: string;
+  items: { name: string; quantity: number }[];
+  radiusKm: number;
+  pickupBy: string;
+  status: string;
+  createdAt: string;
+}
+
+function getDashboardHref(role?: UserRole): string {
+  if (role === "admin") return "/admin";
+  if (role === "pharmacy") return "/pharmacy";
+  return "/dashboard";
+}
+
+function getRoleLabel(role?: UserRole): string {
+  if (role === "admin") return "Admin";
+  if (role === "pharmacy") return "Pharmacy";
+  return "Patient";
+}
+
+function formatPickupShort(iso: string): string {
+  return new Date(iso).toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
 
 export default function Home() {
+  const { data: session, status } = useSession();
+  const isSignedIn = status === "authenticated" && Boolean(session?.user);
+  const role = session?.user?.role;
+  const userName = session?.user?.name ?? undefined;
+  const [requests, setRequests] = useState<UpcomingRequestSummary[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isSignedIn || role !== "patient") {
+      setRequests([]);
+      setRequestsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setRequestsLoading(true);
+    (async () => {
+      try {
+        const res = await fetch("/api/requests", { cache: "no-store" });
+        const body = await res.json().catch(() => null);
+        if (!cancelled && res.ok && Array.isArray(body?.data)) {
+          setRequests(body.data);
+        }
+      } catch {
+        // leave empty state if request fetch fails transiently
+      } finally {
+        if (!cancelled) setRequestsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn, role]);
+
   return (
-    <div className="min-h-screen bg-sage-50 text-slate-800 font-sans antialiased selection:bg-brand-500 selection:text-white dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-canvas text-ink font-sans antialiased">
       <SiteAnnouncement />
-      <MainHeader />
+      <MainHeader isSignedIn={isSignedIn} role={role} userName={userName} />
       <main>
-        <HeroSection />
+        <HeroSection
+          isSignedIn={isSignedIn}
+          role={role}
+          userName={userName}
+          requests={requests}
+          requestsLoading={requestsLoading}
+        />
         <MetricBarSection />
         <HowItWorksSection />
         <WhyPharmaLinkSection />
-        <ChooseRoleSection />
-        <PreFooterBanner />
+        <ChooseRoleSection isSignedIn={isSignedIn} role={role} />
+        <PreFooterBanner isSignedIn={isSignedIn} role={role} />
       </main>
       <MainFooter />
     </div>
@@ -30,28 +108,30 @@ export default function Home() {
 function SiteAnnouncement() {
   return (
     <aside
-      className="bg-gradient-to-r from-brand-950 via-[#06382B] to-brand-950 text-brand-100 text-xs py-2 px-4 border-b border-brand-800/40 relative overflow-hidden"
+      className="relative overflow-hidden border-b border-emerald-800/40 bg-gradient-to-r from-[#04241b] via-[#06382b] to-[#04241b] px-4 py-2 text-xs text-emerald-100"
       data-purpose="regulatory-banner"
     >
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-500/10 via-transparent to-transparent pointer-events-none" />
-      <div className="max-w-7xl mx-auto flex items-center justify-between relative z-10">
-        <div className="flex items-center space-x-2.5">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400 text-brand-950 shadow-sm shadow-emerald-400/30 tracking-wide">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-950 animate-pulse" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-400/15 via-transparent to-transparent" />
+      <div className="relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#04241b] shadow-sm shadow-emerald-400/30">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#04241b] animate-pulse" />
             LIVE PILOT
           </span>
-          <span className="text-slate-200">
+          <span className="truncate text-emerald-50/90">
             Live pilot with verified local pharmacies in your neighbourhood.
           </span>
         </div>
-        <div className="hidden md:flex items-center space-x-4 text-[11px] text-emerald-200/90 font-medium">
+        <div className="hidden items-center gap-4 text-[11px] font-medium text-emerald-200/90 md:flex shrink-0">
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
             Verified pharmacies only
           </span>
-          <span className="text-brand-700">•</span>
-          <span className="text-amberAccent-200 bg-brand-900/60 px-2 py-0.5 rounded border border-brand-700/50">
-            Reserve first · <strong className="text-white font-bold">Pay at pickup</strong>
+          <span className="text-emerald-700" aria-hidden="true">
+            •
+          </span>
+          <span className="rounded border border-emerald-600/40 bg-emerald-950/60 px-2 py-0.5 text-amber-200">
+            Reserve first · <strong className="font-bold text-white">Pay at pickup</strong>
           </span>
         </div>
       </div>
@@ -60,84 +140,114 @@ function SiteAnnouncement() {
 }
 
 /**
- * Main Glass Header / Navbar
+ * Main Glass Header / Navbar (unified with AppHeader)
  */
-function MainHeader() {
+function MainHeader({
+  isSignedIn,
+  role,
+  userName,
+}: {
+  isSignedIn: boolean;
+  role?: UserRole;
+  userName?: string;
+}) {
+  const dashboardHref = getDashboardHref(role);
+  const firstName = userName?.split(" ")[0];
+
   return (
-    <header className="glass-nav sticky top-0 z-50 transition-all">
-      <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+    <header className="glass-nav sticky top-0 z-50 transition-colors">
+      <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Brand Logo */}
-        <Link className="flex items-center space-x-3 group focus:outline-none" href="/">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-900 via-brand-800 to-emerald-900 flex items-center justify-center text-white shadow-md shadow-brand-950/20 group-hover:scale-105 transition-transform duration-200 border border-emerald-700/30">
-            <svg
-              className="w-5 h-5 text-emerald-400"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2.5"
-              viewBox="0 0 24 24"
-            >
-              <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
-              <path d="m8.5 8.5 7 7" />
-            </svg>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-xl font-extrabold tracking-tight text-brand-950 flex items-center gap-0.5">
-              PharmaLink
-              <span className="text-emerald-500 font-black text-2xl leading-none">.</span>
+        <Link className="group flex items-center gap-3 focus:outline-none" href="/">
+          <LogoMark className="h-10 w-10 text-primary shadow-md shadow-primary/20 transition-transform duration-200 group-hover:scale-105" />
+          <div className="flex flex-col leading-none">
+            <span className="flex items-center gap-0.5 text-xl font-bold tracking-tight text-ink">
+              {APP_NAME}
+              <span className="text-2xl font-black leading-none text-primary">.</span>
             </span>
-            <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-800/80 -mt-1">
+            <span className="mt-0.5 text-[10px] font-bold tracking-wider text-ink-muted uppercase">
               Verified Local Chemist Network
             </span>
           </div>
         </Link>
 
         {/* Desktop Nav Links */}
-        <div className="hidden md:flex items-center space-x-8 text-sm font-medium text-slate-600 dark:text-slate-300">
-          <a className="hover:text-brand-900 transition-colors" href="#how-it-works">
+        <div className="hidden items-center space-x-7 text-sm font-medium text-ink-muted md:flex">
+          <a className="transition-colors hover:text-primary" href="#how-it-works">
             How it works
           </a>
-          <a className="hover:text-brand-900 transition-colors" href="#for-pharmacies">
+          <a className="transition-colors hover:text-primary" href="#for-pharmacies">
             For pharmacies
           </a>
-          <a className="hover:text-brand-900 transition-colors" href="#why-local">
+          <a className="transition-colors hover:text-primary" href="#why-local">
             Why local stores
           </a>
-          <a className="hover:text-brand-900 transition-colors" href="#roles">
+          <a className="transition-colors hover:text-primary" href="#roles">
             Choose role
           </a>
         </div>
 
         {/* Action CTAs */}
-        <div className="flex items-center space-x-3 sm:space-x-4">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <ThemeToggle />
-          <Link
-            className="hidden sm:inline-flex text-xs font-semibold text-slate-700 hover:text-brand-900 px-3 py-2 rounded-xl hover:bg-emerald-50/80 border border-transparent hover:border-brand-200 transition"
-            href="/login?role=pharmacy"
-          >
-            I own a pharmacy
-          </Link>
-          <Link
-            className="inline-flex items-center space-x-2 bg-gradient-to-r from-brand-950 via-brand-900 to-emerald-900 hover:from-brand-900 hover:to-emerald-800 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-lg shadow-brand-950/20 hover:shadow-emerald-900/30 transition-all group border border-emerald-600/30"
-            href="/login?role=patient"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <span>Find medicines</span>
-            <svg
-              className="w-4 h-4 text-emerald-300 group-hover:translate-x-0.5 transition-transform"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                d="M14 5l7 7m0 0l-7 7m7-7H3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-              />
-            </svg>
-          </Link>
+          {isSignedIn ? (
+            <>
+              <NotificationBell />
+              <span className="hidden items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[10px] font-bold tracking-wider text-primary uppercase lg:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                {getRoleLabel(role)}
+                {firstName ? ` · ${firstName}` : ""}
+              </span>
+              <Link
+                className="btn-shimmer group inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-gradient-to-r from-[#04241b] via-[#063d2e] to-[#0a5a44] px-5 py-2.5 text-xs font-semibold text-emerald-50 shadow-lg shadow-[#04241b]/25 transition-all hover:-translate-y-0.5 hover:shadow-emerald-500/20 dark:border-primary/40 dark:from-primary dark:via-emerald-400 dark:to-teal-300 dark:text-[#041812] sm:text-sm"
+                href={dashboardHref}
+              >
+                <span>My dashboard</span>
+                <svg
+                  className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M14 5l7 7m0 0l-7 7m7-7H3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                  />
+                </svg>
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                className="hidden rounded-xl border border-transparent px-3.5 py-2 text-xs font-semibold text-ink-muted transition hover:border-border hover:bg-surface-muted hover:text-ink sm:inline-flex"
+                href="/login?role=pharmacy"
+              >
+                I own a pharmacy
+              </Link>
+              <Link
+                className="btn-shimmer group inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-gradient-to-r from-[#04241b] via-[#063d2e] to-[#0a5a44] px-5 py-2.5 text-xs font-semibold text-emerald-50 shadow-lg shadow-[#04241b]/25 transition-all hover:-translate-y-0.5 hover:shadow-emerald-500/20 dark:border-primary/40 dark:from-primary dark:via-emerald-400 dark:to-teal-300 dark:text-[#041812] sm:text-sm"
+                href="/login?role=patient"
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-300 animate-ping dark:bg-[#041812]" />
+                <span>Find medicines</span>
+                <svg
+                  className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M14 5l7 7m0 0l-7 7m7-7H3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                  />
+                </svg>
+              </Link>
+            </>
+          )}
         </div>
       </nav>
     </header>
@@ -145,10 +255,32 @@ function MainHeader() {
 }
 
 /**
- * Hero Section with Search Hub Card and Live Radar Composite
+ * Hero Section with Search Hub Card, Animated Radar Rings, and Live Composite
  */
-function HeroSection() {
+function HeroSection({
+  isSignedIn,
+  role,
+  userName,
+  requests,
+  requestsLoading,
+}: {
+  isSignedIn: boolean;
+  role?: UserRole;
+  userName?: string;
+  requests: UpcomingRequestSummary[];
+  requestsLoading: boolean;
+}) {
   const router = useRouter();
+  const dashboardHref = getDashboardHref(role);
+  const firstName = userName?.split(" ")[0];
+  const upcomingRequests = requests
+    .filter((r) => ["broadcasting", "matched", "confirmed"].includes(r.status))
+    .sort(
+      (a, b) => new Date(a.pickupBy).getTime() - new Date(b.pickupBy).getTime()
+    )
+    .slice(0, 3);
+  const recentFallback = upcomingRequests.length === 0 ? requests.slice(0, 2) : [];
+
   const [chips, setChips] = useState<string[]>([
     "Paracetamol 650mg",
     "Cetirizine 10mg",
@@ -163,75 +295,93 @@ function HeroSection() {
 
   const handleAddMedicine = (e: React.FormEvent) => {
     e.preventDefault();
-    if (inputValue.trim()) {
-      setChips([...chips, inputValue.trim()]);
+    const trimmed = inputValue.trim();
+    if (trimmed) {
+      setChips([...chips, trimmed]);
       setInputValue("");
       setIsAdding(false);
     }
   };
 
   const handleBroadcast = () => {
-    router.push("/login?role=patient");
+    if (isSignedIn) {
+      router.push(role === "patient" ? "/dashboard/new" : dashboardHref);
+    } else {
+      router.push("/login?role=patient");
+    }
   };
 
   return (
-    <section className="relative pt-12 pb-20 lg:pt-16 lg:pb-28 overflow-hidden bg-gradient-to-b from-white via-[#F2F8F5] to-white dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
-      {/* Luminous Aurora Gradients Background */}
-      <div className="absolute top-10 left-1/4 w-[500px] h-[500px] bg-emerald-300/15 rounded-full filter blur-[120px] pointer-events-none -z-10" />
-      <div className="absolute top-40 right-10 w-[420px] h-[420px] bg-teal-200/20 rounded-full filter blur-[100px] pointer-events-none -z-10" />
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#064e3b08_1px,transparent_1px),linear-gradient(to_bottom,#064e3b08_1px,transparent_1px)] bg-[size:44px_44px] pointer-events-none" />
+    <section className="relative overflow-hidden bg-gradient-to-b from-surface via-canvas to-surface pt-12 pb-20 lg:pt-16 lg:pb-28 dark:from-[#06100d] dark:via-[#081713] dark:to-[#071310]">
+      {/* Luminous Drifting Aurora Gradients */}
+      <div className="animate-aurora pointer-events-none absolute top-10 left-1/4 -z-0 h-[500px] w-[500px] rounded-full bg-emerald-400/15 blur-[120px] dark:bg-emerald-500/12" />
+      <div
+        className="animate-aurora pointer-events-none absolute top-40 right-6 -z-0 h-[420px] w-[420px] rounded-full bg-teal-300/20 blur-[110px] dark:bg-teal-400/10"
+        style={{ animationDelay: "3s" }}
+      />
+      <div className="pointer-events-none absolute bottom-10 left-10 -z-0 h-[300px] w-[300px] rounded-full bg-amber-400/10 blur-[100px] dark:bg-amber-400/6" />
+      <div className="hero-grid pointer-events-none absolute inset-0" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-          {/* Hero Left Column: Narrative & Action Search Hub */}
-          <div className="lg:col-span-6 flex flex-col space-y-6 text-left">
+      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
+          {/* Hero Left Column */}
+          <div className="flex flex-col space-y-6 text-left lg:col-span-6">
             {/* Eyebrow Pill */}
-            <div className="inline-flex items-center space-x-2.5 bg-gradient-to-r from-brand-50 to-emerald-100/60 border border-brand-300/80 px-4 py-1.5 rounded-full w-fit shadow-sm shadow-emerald-500/10">
-              <span className="flex h-2.5 w-2.5 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+            <div
+              className="animate-fade-up inline-flex w-fit flex-wrap items-center gap-2.5 rounded-full border border-primary/25 bg-primary/10 px-4 py-1.5 shadow-sm backdrop-blur-md"
+              style={{ animationDelay: "40ms" }}
+            >
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary" />
               </span>
-              <span className="text-[11px] font-extrabold tracking-wider uppercase text-brand-900">
+              <span className="text-[11px] font-bold tracking-wider text-primary uppercase">
                 Real-time local medicine availability
               </span>
-              <span className="text-[10px] font-bold text-amberAccent-600 bg-amberAccent-100 px-2 py-0.5 rounded-full">
+              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
                 Instant Pickup
               </span>
             </div>
 
             {/* Headline */}
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl text-brand-950 font-editorial leading-[1.08] tracking-tight dark:text-white">
+            <h1
+              className="animate-fade-up font-editorial text-4xl leading-[1.08] font-bold tracking-tight text-ink sm:text-5xl lg:text-6xl"
+              style={{ animationDelay: "120ms" }}
+            >
               Stop store-hopping.
               <br />
-              <span className="italic font-normal bg-gradient-to-r from-brand-800 via-emerald-700 to-teal-700 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#146350] via-emerald-600 to-teal-600 bg-clip-text font-normal italic text-transparent dark:from-emerald-300 dark:via-primary dark:to-teal-200">
                 Find your medicines
               </span>{" "}
               at every nearby pharmacy at once.
             </h1>
 
             {/* Subtitle */}
-            <p className="text-slate-600 text-base sm:text-lg max-w-xl font-normal leading-relaxed dark:text-slate-300">
+            <p
+              className="animate-fade-up max-w-xl text-base leading-relaxed font-normal text-ink-muted sm:text-lg"
+              style={{ animationDelay: "200ms" }}
+            >
               PharmaLink broadcasts your medicine list to every verified licensed chemist around you at once, gets live availability confirmations back, and reserves your pickup — no more frantic phone calls, no more stock-outs.
             </p>
 
             {/* Search & Broadcast Hub Card */}
             <div
-              className="bg-white/95 backdrop-blur-xl rounded-3xl p-5 sm:p-6 glow-aura-emerald border border-emerald-200/90 max-w-xl relative"
+              className="animate-fade-up glow-aura-emerald relative max-w-xl rounded-3xl border border-border bg-surface/95 p-5 backdrop-blur-xl sm:p-6 dark:border-primary/25 dark:bg-surface/90"
               id="search-medicine"
+              style={{ animationDelay: "280ms" }}
             >
-              <div className="absolute -top-3 right-6 bg-gradient-to-r from-emerald-600 to-brand-700 text-white text-[10px] uppercase font-bold tracking-widest px-3 py-1 rounded-full shadow-md">
+              <div className="absolute -top-3 right-6 rounded-full bg-gradient-to-r from-[#146350] to-emerald-600 px-3 py-1 text-[10px] font-bold tracking-widest text-white uppercase shadow-md dark:from-primary dark:to-teal-400 dark:text-[#041812]">
                 Live Broadcast Ready
               </div>
 
-              {/* Input Field with Chips */}
               <div className="space-y-3.5">
-                <div className="flex items-center justify-between text-xs text-slate-500 font-medium px-1">
-                  <span className="font-semibold text-slate-700">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-medium text-ink-muted">
+                  <span className="font-semibold text-ink">
                     Enter prescribed medicines or generics:
                   </span>
-                  <span className="text-brand-800 font-bold flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 font-bold text-primary">
                     <svg
-                      className="w-3.5 h-3.5 text-emerald-600"
+                      className="h-3.5 w-3.5"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -254,17 +404,17 @@ function HeroSection() {
                 </div>
 
                 {/* Chips Container */}
-                <div className="flex flex-wrap gap-2 p-3 bg-gradient-to-b from-slate-50 to-emerald-50/30 rounded-2xl border border-slate-200/90 focus-within:border-emerald-400 focus-within:ring-2 focus-within:ring-emerald-400/20 transition min-h-[64px] items-center">
+                <div className="flex min-h-[68px] flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface-muted/70 p-3 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                   {chips.map((item, idx) => (
                     <span
                       key={item + idx}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-emerald-200 text-slate-800 shadow-sm transition hover:border-emerald-300"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-primary/25 bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:border-primary/50"
                     >
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      <span className="h-2 w-2 rounded-full bg-primary" />
                       {item}
                       <button
                         aria-label={`Remove ${item}`}
-                        className="text-slate-400 hover:text-slate-700 text-xs font-bold ml-1"
+                        className="ml-1 text-xs font-bold text-ink-muted transition-colors hover:text-danger"
                         type="button"
                         onClick={() => handleRemoveChip(idx)}
                       >
@@ -284,18 +434,18 @@ function HeroSection() {
                         onBlur={() => {
                           if (!inputValue.trim()) setIsAdding(false);
                         }}
-                        className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500 w-36"
+                        className="w-40 rounded-lg border border-primary/50 bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:ring-1 focus:ring-primary focus:outline-none"
                       />
                       <button
                         type="submit"
-                        className="text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-2 py-1 rounded"
+                        className="rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90"
                       >
                         Add
                       </button>
                     </form>
                   ) : (
                     <button
-                      className="text-xs text-brand-800 font-bold px-2.5 py-1.5 rounded-lg hover:bg-emerald-100/70 border border-dashed border-emerald-300 transition flex items-center gap-1"
+                      className="flex items-center gap-1 rounded-lg border border-dashed border-primary/40 px-2.5 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/10"
                       type="button"
                       onClick={() => setIsAdding(true)}
                     >
@@ -305,14 +455,14 @@ function HeroSection() {
                 </div>
 
                 {/* Action Button Group */}
-                <div className="pt-2 flex flex-col sm:flex-row gap-3">
+                <div className="flex flex-col gap-3 pt-2 sm:flex-row">
                   <button
-                    className="flex-1 bg-gradient-to-r from-brand-950 via-brand-900 to-emerald-900 hover:from-brand-900 hover:to-emerald-800 text-white font-bold text-sm py-3.5 px-5 rounded-2xl flex items-center justify-center space-x-2.5 transition shadow-lg shadow-brand-950/25 group border border-emerald-500/30"
+                    className="btn-shimmer group flex flex-1 items-center justify-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-[#04241b] via-[#063d2e] to-[#0a5a44] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#04241b]/25 transition hover:-translate-y-0.5 hover:shadow-emerald-500/20 dark:border-primary/40 dark:from-primary dark:via-emerald-400 dark:to-teal-300 dark:text-[#041812]"
                     type="button"
                     onClick={handleBroadcast}
                   >
                     <svg
-                      className="w-4 h-4 text-emerald-400 animate-pulse"
+                      className="h-4 w-4 text-emerald-300 animate-pulse dark:text-[#041812]"
                       fill="none"
                       stroke="currentColor"
                       strokeWidth="2.5"
@@ -323,7 +473,7 @@ function HeroSection() {
                     </svg>
                     <span>Broadcast my medicine list</span>
                     <svg
-                      className="w-4 h-4 text-emerald-300 group-hover:translate-x-1 transition-transform"
+                      className="h-4 w-4 transition-transform group-hover:translate-x-1"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -337,212 +487,375 @@ function HeroSection() {
                     </svg>
                   </button>
                   <Link
-                    className="sm:w-auto text-center px-4 py-3.5 rounded-2xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-100/70 transition"
-                    href="/login?role=pharmacy"
+                    className="rounded-2xl border border-border bg-surface-muted/60 px-4 py-3.5 text-center text-sm font-semibold text-ink transition hover:border-primary/40 hover:bg-surface-muted sm:w-auto"
+                    href={isSignedIn ? dashboardHref : "/login?role=pharmacy"}
                   >
-                    I own a pharmacy
+                    {isSignedIn ? "My dashboard" : "I own a pharmacy"}
                   </Link>
                 </div>
               </div>
             </div>
 
             {/* Trust Micro-Badges */}
-            <div className="flex flex-wrap items-center gap-y-2 gap-x-6 pt-1 text-xs text-slate-600 font-medium">
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700">
-                  <svg
-                    className="w-3 h-3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M5 13l4 4L19 7" />
-                  </svg>
+            <div
+              className="animate-fade-up flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-xs font-medium text-ink-muted"
+              style={{ animationDelay: "360ms" }}
+            >
+              {[
+                "No delivery fees, no markup",
+                "Reserve and walk in",
+                "Verified neighborhood stores",
+              ].map((label) => (
+                <div key={label} className="flex items-center gap-2">
+                  <div className="flex h-4 w-4 items-center justify-center rounded-full bg-primary/15 text-primary">
+                    <svg
+                      className="h-3 w-3"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M5 13l4 4L19 7" />
+                    </svg>
+                  </div>
+                  <span>{label}</span>
                 </div>
-                <span>No delivery fees, no markup</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700">
-                  <svg
-                    className="w-3 h-3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-                <span>Reserve and walk in</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700">
-                  <svg
-                    className="w-3 h-3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-                <span>Verified neighborhood stores</span>
-              </div>
+              ))}
             </div>
           </div>
 
-          {/* Hero Right Column: High-Impact Photography + Live Radar Composite */}
-          <div className="lg:col-span-6 relative">
-            {/* Radiant Aura Glow Behind Visual Composite */}
-            <div className="absolute -inset-4 bg-gradient-to-tr from-emerald-500/20 via-teal-400/20 to-brand-700/25 rounded-3xl filter blur-3xl -z-10" />
+          {/* Hero Right Column: Photography + Live Radar Composite */}
+          <div
+            className="animate-fade-up relative lg:col-span-6"
+            style={{ animationDelay: "220ms" }}
+          >
+            {/* Concentric Animated Radar Rings Behind Card */}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-visible">
+              <div className="radar-ring radar-ring-animated h-[320px] w-[320px]" />
+              <div
+                className="radar-ring radar-ring-animated h-[440px] w-[440px]"
+                style={{ animationDelay: "1.5s" }}
+              />
+              <div
+                className="radar-ring radar-ring-animated h-[560px] w-[560px]"
+                style={{ animationDelay: "3s" }}
+              />
+            </div>
+
+            {/* Radiant Aura Glow */}
+            <div className="pointer-events-none absolute -inset-4 -z-0 rounded-3xl bg-gradient-to-tr from-emerald-500/20 via-teal-400/15 to-primary/20 blur-3xl dark:from-emerald-500/18 dark:via-teal-400/12 dark:to-amber-400/10" />
 
             {/* Composite Main Card */}
-            <div className="relative rounded-3xl overflow-hidden border border-emerald-300/60 shadow-2xl shadow-brand-950/20 bg-white">
-              {/* Authentic Pharmacy Editorial Photography Container */}
-              <div className="relative h-[320px] sm:h-[370px] w-full overflow-hidden group">
+            <div className="animate-float-slow relative z-10 overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl shadow-[#04241b]/15 dark:border-primary/30 dark:shadow-black/60">
+              {/* Photography Header */}
+              <div className="group relative h-[280px] w-full overflow-hidden sm:h-[320px]">
                 <img
                   alt="Modern neighborhood pharmacist handing packaged medicine over the counter"
-                  className="w-full h-full object-cover object-center transform group-hover:scale-105 transition-transform duration-700"
+                  className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-105 dark:brightness-90 dark:contrast-105"
                   src="https://lh3.googleusercontent.com/aida-public/AB6AXuDZXPCmgbvGi77e1XWhztuvIdKRmM1MmLnCVTBeSHJc1vvaNa9eWFzUwEmvy_ycfXGgivpP1BvVBmVzsOt53YnkNpTuZBgKs3Kev9hRSPFaFRNcHSq_Lm7SwgTkMEug9U1mAk3DLJ9D5EQ0mDn1WYX7I7JeeiqZMMDU1E6OLOS3Z7W6W8ZSjUMP162aAu4vQop9Ki10plALINyfCyuxzwrZuQlG7zdnLnqeCXMZYbQTFjEdv0TUvscfsg"
                 />
-                {/* Photo Ambient Vignette Gradient */}
-                <div className="absolute inset-0 bg-gradient-to-t from-brand-950/90 via-brand-950/20 to-transparent" />
+                {/* Ambient Vignette Gradient */}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#041812]/90 via-[#041812]/20 to-[#041812]/10" />
 
-                {/* Floating Live Radar Chemist Tag on Image */}
-                <div className="absolute top-4 left-4 badge-glass-dark px-3 py-1.5 rounded-full text-xs font-semibold text-white shadow-lg flex items-center space-x-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span>Live counter fulfillment</span>
-                  <span className="text-emerald-300 text-[11px] font-mono">• 0.4 km away</span>
+                {/* Neutral Network Tag */}
+                <div className="badge-glass-dark absolute top-4 left-4 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                  <span>Verified network</span>
                 </div>
 
-                {/* Pharmacy Badge on Image Top Right */}
-                <div className="absolute top-4 right-4 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-bold text-brand-950 shadow-lg flex items-center space-x-1.5 border border-white/80">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>Verified Chemist</span>
+                {/* Reserve & Pickup Badge */}
+                <div className="badge-glass-light absolute top-4 right-4 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#04241b] shadow-lg dark:border-primary/35 dark:bg-[#071a14]/85 dark:text-emerald-200">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-primary" />
+                  <span>Reserve &amp; Pickup</span>
                 </div>
 
-                {/* Bottom Overlay on Image: Live Match Announcement */}
-                <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-white">
+                {/* Neutral Photo Caption (no fake pharmacy or live stock exposed before login) */}
+                <div className="absolute right-4 bottom-4 left-4 flex items-end justify-between gap-4 text-white">
                   <div>
-                    <div className="text-[11px] font-semibold text-emerald-300 uppercase tracking-wider">
-                      Order ready for pickup
+                    <div className="text-[10px] font-bold tracking-wider text-emerald-300 uppercase">
+                      How PharmaLink protects privacy
                     </div>
-                    <div className="text-sm sm:text-base font-bold text-white flex items-center gap-1.5">
-                      Apex Chemist &amp; HealthFirst
-                      <svg
-                        className="w-4 h-4 text-emerald-400 inline"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          clipRule="evenodd"
-                          d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                          fillRule="evenodd"
-                        />
-                      </svg>
+                    <div className="text-sm font-bold text-white sm:text-base">
+                      Real-time stock &amp; pickup pass unlock after sign-in
                     </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] text-emerald-200 block uppercase font-medium">
-                      Ready time
-                    </span>
-                    <span className="font-mono text-xs font-extrabold text-white bg-emerald-900/80 px-2 py-1 rounded border border-emerald-400/40">
-                      In 12 mins
-                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Lower Interactive Dashboard Deck: Live Inventory & Instant Pickup Pass */}
-              <div className="p-5 sm:p-6 bg-gradient-to-b from-white to-[#F6FBF8] border-t border-emerald-100">
-                {/* Status Header with Mini Radar Ping */}
-                <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b border-slate-100">
-                  <div className="flex items-center space-x-2">
-                    <div className="relative flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 text-emerald-800">
-                      <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                      <span className="absolute inset-0 rounded-full border border-emerald-400 animate-ping opacity-40" />
+              {/* Lower Deck: Real Upcoming Requests when signed in, Privacy-First Preview when signed out */}
+              <div className="border-t border-border bg-gradient-to-b from-surface to-surface-muted/40 p-5 sm:p-6">
+                {isSignedIn && role === "patient" ? (
+                  <>
+                    <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-border pb-3.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                          <span className="h-2 w-2 rounded-full bg-primary" />
+                          {upcomingRequests.length > 0 ? (
+                            <span className="absolute inset-0 animate-ping rounded-full border border-primary/50 opacity-50" />
+                          ) : null}
+                        </div>
+                        <span className="truncate text-xs font-bold text-ink">
+                          {upcomingRequests.length > 0
+                            ? `${firstName ? `${firstName}'s` : "Your"} upcoming requests`
+                            : `${firstName ? `Welcome back, ${firstName}` : "Your requests"}`}
+                        </span>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-[10px] font-bold text-success">
+                        {upcomingRequests.length > 0
+                          ? `${upcomingRequests.length} active`
+                          : "Signed in"}
+                      </span>
                     </div>
-                    <span className="text-xs font-bold text-slate-900">Example broadcast</span>
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                      Nearby stores pinged
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold text-slate-500">
-                    3 of 3 items matched
-                  </div>
-                </div>
 
-                {/* Real-time Live Medicine Inventory Tally */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200/90 shadow-xs">
-                    <div className="flex items-center space-x-2.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      <span className="text-xs font-semibold text-slate-800">
-                        Paracetamol 650mg
-                      </span>
-                      <span className="text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                        Strip of 15
-                      </span>
-                    </div>
-                    <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                      ✓ In Stock
-                    </span>
-                  </div>
+                    {requestsLoading ? (
+                      <div className="space-y-2.5">
+                        <div className="h-14 animate-pulse rounded-xl bg-surface-muted" />
+                        <div className="h-14 animate-pulse rounded-xl bg-surface-muted" />
+                      </div>
+                    ) : upcomingRequests.length > 0 ? (
+                      <ul className="space-y-2.5">
+                        {upcomingRequests.map((req) => {
+                          const summary =
+                            req.items.length <= 2
+                              ? req.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")
+                              : `${req.items
+                                  .slice(0, 2)
+                                  .map((i) => `${i.name} ×${i.quantity}`)
+                                  .join(", ")} +${req.items.length - 2}`;
+                          return (
+                            <li key={req.id}>
+                              <Link
+                                href={`/dashboard/requests/${req.id}`}
+                                className="group relative flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-primary/40 bg-gradient-to-r from-primary/15 via-primary/5 to-surface p-3.5 pl-4 shadow-md shadow-primary/15 ring-1 ring-primary/15 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary hover:shadow-lg hover:shadow-primary/20"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute inset-y-0 left-0 w-1.5 ${
+                                    req.status === "confirmed"
+                                      ? "bg-primary"
+                                      : req.status === "matched"
+                                        ? "bg-accent"
+                                        : "bg-warning"
+                                  }`}
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-bold text-ink group-hover:text-primary">
+                                    {summary}
+                                  </p>
+                                  <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] font-medium text-ink-muted">
+                                    <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-ink/90">
+                                      {req.radiusKm} km radius
+                                    </span>
+                                    <span>Pickup {formatPickupShort(req.pickupBy)}</span>
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-1">
+                                  <StatusBadge status={req.status} />
+                                  <span className="text-[10px] font-bold text-primary transition-transform group-hover:translate-x-0.5">
+                                    Open →
+                                  </span>
+                                </div>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : recentFallback.length > 0 ? (
+                      <div className="space-y-2.5">
+                        <p className="text-[11px] font-medium text-ink-muted">
+                          No active broadcasts right now. Your latest request:
+                        </p>
+                        {recentFallback.map((req) => (
+                          <Link
+                            key={req.id}
+                            href={`/dashboard/requests/${req.id}`}
+                            className="group relative flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-primary/35 bg-gradient-to-r from-primary/10 via-primary/5 to-surface p-3.5 pl-4 shadow-sm shadow-primary/10 transition-all hover:-translate-y-0.5 hover:border-primary"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-y-0 left-0 w-1.5 bg-primary/70"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold text-ink group-hover:text-primary">
+                                {req.items.map((i) => i.name).slice(0, 2).join(", ")}
+                              </p>
+                              <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                                {req.radiusKm} km · {formatPickupShort(req.pickupBy)}
+                              </p>
+                            </div>
+                            <StatusBadge status={req.status} />
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-border bg-surface p-4 text-center">
+                        <p className="text-xs font-bold text-ink">
+                          No upcoming requests yet
+                        </p>
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          Start a broadcast to check nearby verified pharmacies.
+                        </p>
+                      </div>
+                    )}
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200/90 shadow-xs">
-                    <div className="flex items-center space-x-2.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      <span className="text-xs font-semibold text-slate-800">
-                        Cetirizine 10mg
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-primary/40 bg-primary/10 p-3.5">
+                      <Link
+                        href="/dashboard"
+                        className="text-xs font-bold text-primary hover:underline"
+                      >
+                        View all requests →
+                      </Link>
+                      <Link
+                        href="/dashboard/new"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-sm transition hover:opacity-90"
+                      >
+                        <span>+ New request</span>
+                      </Link>
+                    </div>
+                  </>
+                ) : isSignedIn ? (
+                  <>
+                    <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-border pb-3.5">
+                      <span className="text-xs font-bold text-ink">
+                        Welcome back{firstName ? `, ${firstName}` : ""}
                       </span>
-                      <span className="text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                        10 tabs
+                      <span className="shrink-0 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-[10px] font-bold text-success">
+                        Signed in · {getRoleLabel(role)}
                       </span>
                     </div>
-                    <span className="inline-flex items-center text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                      ✓ In Stock
-                    </span>
-                  </div>
+                    <div className="space-y-2.5">
+                      {role === "pharmacy" ? (
+                        <>
+                          <Link
+                            href="/pharmacy"
+                            className="flex items-center justify-between rounded-xl border border-border bg-surface p-3 text-xs font-bold text-ink transition hover:border-primary/45 hover:text-primary"
+                          >
+                            <span>Incoming patient requests</span>
+                            <span aria-hidden="true">→</span>
+                          </Link>
+                          <Link
+                            href="/pharmacy/orders"
+                            className="flex items-center justify-between rounded-xl border border-border bg-surface p-3 text-xs font-bold text-ink transition hover:border-primary/45 hover:text-primary"
+                          >
+                            <span>Active counter pickups</span>
+                            <span aria-hidden="true">→</span>
+                          </Link>
+                          <Link
+                            href="/pharmacy/inventory"
+                            className="flex items-center justify-between rounded-xl border border-border bg-surface p-3 text-xs font-bold text-ink transition hover:border-primary/45 hover:text-primary"
+                          >
+                            <span>Manage saved inventory</span>
+                            <span aria-hidden="true">→</span>
+                          </Link>
+                        </>
+                      ) : (
+                        <Link
+                          href="/admin"
+                          className="flex items-center justify-between rounded-xl border border-border bg-surface p-3 text-xs font-bold text-ink transition hover:border-primary/45 hover:text-primary"
+                        >
+                          <span>Open Admin Verification Queue</span>
+                          <span aria-hidden="true">→</span>
+                        </Link>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Status Header */}
+                    <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-border pb-3.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                            <rect x="4" y="11" width="16" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 018 0v4" strokeLinecap="round" />
+                          </svg>
+                        </div>
+                        <span className="truncate text-xs font-bold text-ink">
+                          Live availability preview
+                        </span>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
+                        Sign-in required
+                      </span>
+                    </div>
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200/90 shadow-xs">
-                    <div className="flex items-center space-x-2.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                      <span className="text-xs font-semibold text-slate-800">
-                        Amoxicillin 500mg
-                      </span>
-                      <span className="text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                        Strip of 6
-                      </span>
-                    </div>
-                    <span className="inline-flex items-center text-[11px] font-bold text-amber-800 bg-amberAccent-50 border border-amberAccent-200 px-2.5 py-0.5 rounded-full">
-                      ✓ Reserved on shelf
-                    </span>
-                  </div>
-                </div>
+                    {/* Locked Workflow Steps */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary/15 font-mono text-[11px] font-bold text-primary">
+                            01
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-ink">
+                              Broadcast your medicine list
+                            </p>
+                            <p className="truncate text-[11px] text-ink-muted">
+                              Sent to verified pharmacies inside your chosen radius
+                            </p>
+                          </div>
+                        </div>
+                      </div>
 
-                {/* High-Trust Digital Pickup Code Floating Stamp */}
-                <div className="mt-4 pt-3 border-t border-dashed border-emerald-200 flex items-center justify-between bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] uppercase font-black tracking-wider text-brand-900 block">
-                        Instant Pickup Pass
-                      </span>
-                      <span className="bg-amberAccent-400 text-brand-950 font-extrabold text-[9px] px-1.5 py-0.5 rounded">
-                        NO QUEUE
-                      </span>
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary/15 font-mono text-[11px] font-bold text-primary">
+                            02
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-ink">
+                              Live pharmacy confirmations
+                            </p>
+                            <p className="truncate text-[11px] text-ink-muted">
+                              Store names &amp; item stock appear once pharmacists respond
+                            </p>
+                          </div>
+                        </div>
+                        <span className="hidden shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-muted sm:inline-block">
+                          Private
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent/15 font-mono text-[11px] font-bold text-accent">
+                            03
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-ink">
+                              One-time pickup code
+                            </p>
+                            <p className="truncate text-[11px] text-ink-muted">
+                              Issued securely only after you confirm a pharmacy
+                            </p>
+                          </div>
+                        </div>
+                        <span className="hidden shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-muted sm:inline-block">
+                          Hidden
+                        </span>
+                      </div>
                     </div>
-                    <span className="text-[11px] text-slate-600">
-                      Show at counter • Valid for 3h
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-mono text-lg font-black tracking-widest text-brand-950 bg-white px-3 py-1 rounded-xl border border-emerald-300 shadow-sm">
-                      4 7 2 9 1
+
+                    {/* Sign-In Prompt Bar */}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-primary/40 bg-primary/10 p-3.5">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-ink">
+                          Verify your email to check live stock
+                        </p>
+                        <p className="text-[11px] text-ink-muted">
+                          No pre-filled listings · Pay standard MRP at counter
+                        </p>
+                      </div>
+                      <Link
+                        href="/login?role=patient"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-sm transition hover:opacity-90"
+                      >
+                        <span>Sign in</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
                     </div>
-                  </div>
-                </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -553,79 +866,59 @@ function HeroSection() {
 }
 
 /**
- * Metric Bar Section (4 cards)
+ * Metric Bar Section — Clean Editorial Manifesto Strip (no repetitive card boxes)
  */
 function MetricBarSection() {
   const metrics = [
     {
-      badge: "Speed",
-      ping: true,
-      val: "One broadcast",
-      title: "All nearby stores at once",
-      sub: "No calling store after store — responses come to you",
-      bgBlur: "bg-emerald-100/40",
+      index: "01 / SPEED",
+      val: "1 ping",
+      title: "Every nearby store at once",
+      sub: "Stop repeating the same medicine list over five phone calls.",
     },
     {
-      badge: "Coverage",
-      ping: false,
-      val: "All in radius",
-      title: "Pharmacies pinged at once",
-      sub: "Simultaneous real-time ping to all licensed stores",
-      bgBlur: "bg-teal-100/40",
+      index: "02 / REACH",
+      val: "1–5 km",
+      title: "Your chosen radius",
+      sub: "Broadcast only to licensed pharmacies within walking or quick-ride reach.",
     },
     {
-      badge: "Pricing Guarantee",
-      ping: false,
-      val: "None",
-      title: "Delivery / online markup",
-      sub: "Pay standard printed retail MRP directly at the counter",
-      bgBlur: "bg-amberAccent-100/40",
+      index: "03 / PRICING",
+      val: "₹0",
+      title: "Platform or delivery fee",
+      sub: "No surge pricing, no cart markup — pay printed retail MRP at the counter.",
     },
     {
-      badge: "Control",
-      ping: false,
-      val: "By you",
-      title: "How pharmacies are picked",
-      sub: "You choose the store that fits your route & schedule",
-      bgBlur: "bg-emerald-100/40",
+      index: "04 / CONTROL",
+      val: "Yours",
+      title: "Pick the store you trust",
+      sub: "Compare fulfillment, distance, and reliability before you step out.",
     },
   ];
 
   return (
-    <section className="border-y border-emerald-100 bg-gradient-to-b from-white to-emerald-50/40 py-12 dark:border-slate-800 dark:from-slate-950 dark:to-slate-900">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 lg:gap-12">
-          {metrics.map((m) => (
-            <div
-              key={m.badge}
-              className="group relative flex flex-col justify-between p-6 rounded-3xl bg-white/90 backdrop-blur-md border border-emerald-100 shadow-sm hover:shadow-xl hover:shadow-emerald-500/10 hover:border-emerald-300 transition-all duration-300 transform hover:-translate-y-1 overflow-hidden"
+    <section className="border-y border-border bg-surface py-14 dark:bg-[#081612]">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 md:grid-cols-4 md:divide-x">
+          {metrics.map((m, idx) => (
+            <Reveal
+              key={m.index}
+              delayMs={idx * 70}
+              className="flex flex-col justify-between py-6 first:pt-0 last:pb-0 sm:px-6 sm:py-4 md:py-0 first:md:pl-0 last:md:pr-0"
             >
-              <div
-                className={`absolute top-0 right-0 w-24 h-24 ${m.bgBlur} rounded-full blur-2xl -mr-6 -mt-6 pointer-events-none`}
-              />
-              <div className="space-y-2 relative z-10">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60">
-                    {m.badge}
-                  </span>
-                  {m.ping ? (
-                    <span className="flex h-2 w-2 relative">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                    </span>
-                  ) : (
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  )}
-                </div>
-                <div className="text-3xl sm:text-4xl font-black bg-gradient-to-r from-brand-950 to-emerald-800 bg-clip-text text-transparent font-editorial tracking-tight pt-1">
+              <div>
+                <p className="font-mono text-[10px] font-bold tracking-[0.18em] text-primary uppercase">
+                  {m.index}
+                </p>
+                <p className="mt-2 font-editorial text-4xl font-bold tracking-tight text-ink sm:text-5xl">
                   {m.val}
-                </div>
-                <div className="text-xs font-bold text-slate-800 tracking-tight">{m.title}</div>
+                </p>
+                <p className="mt-2 text-sm font-bold text-ink/90">{m.title}</p>
               </div>
-              <p className="text-xs text-slate-500 mt-4 pt-3 border-t border-slate-100/80 leading-relaxed relative z-10">
+              <p className="mt-3 text-xs leading-relaxed text-ink-muted">
                 {m.sub}
               </p>
-            </div>
+            </Reveal>
           ))}
         </div>
       </div>
@@ -634,112 +927,153 @@ function MetricBarSection() {
 }
 
 /**
- * How It Works Section (3-Step Process)
+ * How It Works Section — Connected 3-step visual flow with bespoke mini product previews
  */
 function HowItWorksSection() {
-  const steps = [
-    {
-      num: "STEP 01",
-      title: "Post your list",
-      desc: "Add medicines with quantity, choose a radius and a pickup deadline. Every verified pharmacy around you is notified at the same time.",
-      tag: "Instant list broadcasting",
-      icon: (
-        <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-          />
-          <path
-            d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-          />
-        </svg>
-      ),
-    },
-    {
-      num: "STEP 02",
-      title: "Watch responses live",
-      desc: "Pharmacies tick yes/no per item. The best match rises to the top by fulfillment, distance, and reliability — as it happens in real time.",
-      tag: "Physical shelf checked by pharmacists",
-      icon: (
-        <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M13 10V3L4 14h7v7l9-11h-7z"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-          />
-        </svg>
-      ),
-    },
-    {
-      num: "STEP 03",
-      title: "Reserve and walk in",
-      desc: "Confirm a store, get a pickup code, and visit once. The store packs while you are on your way, skip lines, check physical batch, and pay at desk.",
-      tag: "Encrypted 5-digit counter PIN",
-      icon: (
-        <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-          />
-        </svg>
-      ),
-    },
-  ];
-
   return (
-    <section className="py-20 lg:py-28 bg-sage-50 relative dark:bg-slate-950" id="how-it-works">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="max-w-2xl mb-16">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold tracking-widest text-emerald-900 uppercase mb-3">
-            Simple 3-Step Process
-          </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-4 dark:text-white">
+    <section className="relative bg-canvas py-20 lg:py-28" id="how-it-works">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <Reveal className="mb-14 max-w-2xl">
+          <p className="mb-3 font-mono text-[11px] font-bold tracking-[0.2em] text-primary uppercase">
+            How it actually works
+          </p>
+          <h2 className="font-editorial text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-5xl">
             One broadcast. Many confirmations. One short trip.
           </h2>
-          <p className="text-slate-600 text-sm sm:text-base leading-relaxed dark:text-slate-300">
-            Find your medicines at the nearest pharmacy in real time. Designed around the way neighbourhood pharmacies actually work — call once, check shelf, hand over the package.
-          </p>
-        </div>
+        </Reveal>
 
-        {/* 3-Step Grid Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {steps.map((step) => (
-            <div
-              key={step.num}
-              className="relative bg-white/95 rounded-3xl p-8 border border-emerald-200/80 shadow-md hover:shadow-2xl hover:shadow-emerald-500/15 hover:border-emerald-400 transition-all duration-300 flex flex-col justify-between group overflow-hidden"
-            >
-              <div className="absolute -top-12 -right-12 w-32 h-32 bg-emerald-100/50 rounded-full blur-2xl group-hover:bg-emerald-200/50 transition-colors pointer-events-none" />
-              <div className="relative z-10">
-                <div className="flex items-center justify-between mb-8">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-50 via-teal-50 to-emerald-100 border border-emerald-200/80 flex items-center justify-center text-brand-900 group-hover:bg-brand-900 group-hover:text-emerald-300 transition-colors shadow-sm ring-4 ring-emerald-50">
-                    {step.icon}
-                  </div>
-                  <span className="font-mono text-sm font-extrabold px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 tracking-wider group-hover:bg-brand-900 group-hover:text-white transition-colors">
-                    {step.num}
-                  </span>
-                </div>
-                <h3 className="text-2xl font-bold text-brand-950 mb-3 tracking-tight">
-                  {step.title}
-                </h3>
-                <p className="text-sm text-slate-600 leading-relaxed">{step.desc}</p>
+        <div className="relative grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-8">
+          {/* Connecting dashed rail behind cards on desktop */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[104px] right-[16%] left-[16%] hidden border-t-2 border-dashed border-primary/25 md:block"
+          />
+
+          {/* Step 1 — Mini List + Radius UI */}
+          <Reveal delayMs={0} className="relative z-10 flex flex-col">
+            <div className="mb-6 flex h-52 flex-col justify-between overflow-hidden rounded-[2rem] border border-border bg-surface p-5 shadow-sm transition-transform duration-300 hover:-translate-y-1 hover:border-primary/40">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-ink-muted uppercase">
+                <span>Your list</span>
+                <span className="font-mono text-primary">STEP 01</span>
               </div>
-              <div className="mt-8 pt-4 border-t border-slate-100 relative z-10">
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80 text-xs font-bold text-brand-800 shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>{step.tag}</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between rounded-xl bg-surface-muted px-3 py-2 text-xs font-semibold text-ink">
+                  <span>Medicine A</span>
+                  <span className="font-mono text-[11px] text-ink-muted">Qty 2</span>
                 </div>
+                <div className="flex items-center justify-between rounded-xl bg-surface-muted px-3 py-2 text-xs font-semibold text-ink">
+                  <span>Medicine B</span>
+                  <span className="font-mono text-[11px] text-ink-muted">Qty 1</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-lg border border-border px-2.5 py-1 font-mono text-[10px] text-ink-muted">
+                  1 km
+                </span>
+                <span className="rounded-lg bg-primary px-2.5 py-1 font-mono text-[10px] font-bold text-primary-foreground">
+                  2 km
+                </span>
+                <span className="rounded-lg border border-border px-2.5 py-1 font-mono text-[10px] text-ink-muted">
+                  5 km
+                </span>
+                <span className="ml-auto h-2 w-2 rounded-full bg-primary animate-pulse" />
               </div>
             </div>
-          ))}
+            <h3 className="text-xl font-bold tracking-tight text-ink">
+              1. Post your list once
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+              Add medicines with quantities, pick a search radius and pickup deadline. Every verified store inside that circle gets pinged together.
+            </p>
+          </Reveal>
+
+          {/* Step 2 — Mini Radar Match Bars UI */}
+          <Reveal delayMs={100} className="relative z-10 flex flex-col">
+            <div className="mb-6 flex h-52 flex-col justify-between overflow-hidden rounded-[2rem] border border-border bg-surface p-5 shadow-sm transition-transform duration-300 hover:-translate-y-1 hover:border-primary/40">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-ink-muted uppercase">
+                <span>Live ranking</span>
+                <span className="font-mono text-primary">STEP 02</span>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <div className="mb-1 flex justify-between text-[11px] font-semibold text-ink">
+                    <span>Best match</span>
+                    <span className="font-mono text-success">100%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+                    <div className="h-full w-full rounded-full bg-success" />
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 flex justify-between text-[11px] font-semibold text-ink-muted">
+                    <span>Partial stock</span>
+                    <span className="font-mono text-accent">66%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+                    <div className="h-full w-2/3 rounded-full bg-accent" />
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 flex justify-between text-[11px] font-semibold text-ink-muted">
+                    <span>Checking shelf…</span>
+                    <span className="font-mono text-warning">Pending</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-muted">
+                    <div className="h-full w-1/3 animate-pulse rounded-full bg-warning" />
+                  </div>
+                </div>
+              </div>
+              <p className="font-mono text-[10px] text-ink-muted">
+                Sorted by stock · distance · reliability
+              </p>
+            </div>
+            <h3 className="text-xl font-bold tracking-tight text-ink">
+              2. Watch pharmacies respond
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+              Pharmacists tick yes or no per item right from the floor. Smart ranking pushes full, nearby, reliable matches to the top in real time.
+            </p>
+          </Reveal>
+
+          {/* Step 3 — Perforated Counter Ticket Stub (no fake code exposed!) */}
+          <Reveal delayMs={200} className="relative z-10 flex flex-col">
+            <div className="relative mb-6 flex h-52 flex-col justify-between overflow-hidden rounded-[2rem] border border-primary/30 bg-gradient-to-br from-emerald-50 via-teal-50/80 to-surface p-5 text-ink shadow-sm transition-transform duration-300 hover:-translate-y-1 hover:border-primary/50 dark:border-primary/35 dark:from-[#07261d] dark:via-[#062119] dark:to-[#041712] dark:text-emerald-50 dark:shadow-md">
+              {/* Semicircular ticket notches pinned cleanly to the outer card edges */}
+              <span
+                aria-hidden="true"
+                className="absolute top-1/2 -left-2.5 h-5 w-5 -translate-y-1/2 rounded-full border-r border-primary/30 bg-canvas dark:border-primary/35"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute top-1/2 -right-2.5 h-5 w-5 -translate-y-1/2 rounded-full border-l border-primary/30 bg-canvas dark:border-primary/35"
+              />
+
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-primary uppercase dark:text-emerald-300/90">
+                <span>Counter pickup pass</span>
+                <span className="font-mono">STEP 03</span>
+              </div>
+              <div className="border-y border-dashed border-primary/30 py-4 text-center dark:border-emerald-400/35">
+                <p className="font-mono text-2xl font-bold tracking-[0.35em] text-primary dark:text-emerald-300">
+                  • • • • •
+                </p>
+                <p className="mt-1 text-[10px] font-medium text-ink-muted dark:text-emerald-200/75">
+                  Private code issued only after confirmation
+                </p>
+              </div>
+              <div className="flex items-center justify-between text-[11px] font-semibold text-ink/85 dark:text-emerald-100/85">
+                <span>Packed before you arrive</span>
+                <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary dark:border-emerald-400/25 dark:bg-emerald-400/20 dark:text-emerald-300">
+                  Pay MRP
+                </span>
+              </div>
+            </div>
+            <h3 className="text-xl font-bold tracking-tight text-ink">
+              3. Reserve and walk in
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+              Confirm the store you want, lock your reservation, and walk straight to the counter with your private pickup code.
+            </p>
+          </Reveal>
         </div>
       </div>
     </section>
@@ -747,92 +1081,119 @@ function HowItWorksSection() {
 }
 
 /**
- * Why PharmaLink Section
+ * Why PharmaLink Section — Asymmetric Bento Editorial Layout
  */
 function WhyPharmaLinkSection() {
-  const cards = [
-    {
-      gradient: "from-emerald-400 to-teal-400",
-      badge: "One-trip goal",
-      title: "Built for urgent moments",
-      desc: "A child has a fever at 9 pm. Calling five pharmacies to hear 'out of stock' five times is not a workflow — PharmaLink turns that into one broadcast and one trip.",
-      icon: (
-        <svg className="w-6 h-6 text-brand-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="10" />
-          <polyline points="12 6 12 12 16 14" />
-        </svg>
-      ),
-    },
-    {
-      gradient: "from-teal-400 to-emerald-500",
-      badge: "Floor timestamped",
-      title: "Pharmacy-controlled stock",
-      desc: "We don't guess or scrape digital estimates. Every availability is ticked by the registered pharmacist on the floor, time-stamped, and verified.",
-      icon: (
-        <svg className="w-6 h-6 text-brand-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-          />
-        </svg>
-      ),
-    },
-    {
-      gradient: "from-emerald-500 to-teal-400",
-      badge: "Hyperlocal Radius",
-      title: "Local by design",
-      desc: "Pilot scoped to real neighbourhood circles, not a fake nationwide warehouse illusion. Reliability scores reward stores that show up consistently.",
-      icon: (
-        <svg className="w-6 h-6 text-brand-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-          />
-        </svg>
-      ),
-    },
-  ];
-
   return (
-    <section className="py-20 bg-white border-t border-slate-200/70 dark:bg-slate-900 dark:border-slate-800" id="why-local">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-3xl mb-14">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold tracking-widest text-emerald-900 uppercase mb-3">
-            Why PharmaLink
-          </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-3 dark:text-white">
-            Designed for a single neighbourhood, not a continent.
-          </h2>
-          <p className="text-slate-600 text-sm sm:text-base">
-            We reject the multi-day delivery warehouse model when someone is ill. Local health belongs in the neighbourhood.
+    <section
+      className="border-t border-border bg-surface py-20 lg:py-24 dark:bg-[#091814]"
+      id="why-local"
+    >
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <Reveal className="mb-12 max-w-3xl">
+          <p className="mb-3 font-mono text-[11px] font-bold tracking-[0.2em] text-primary uppercase">
+            Why PharmaLink exists
           </p>
-        </div>
+          <h2 className="font-editorial text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-5xl">
+            Designed for one neighbourhood, not a warehouse continent.
+          </h2>
+        </Reveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {cards.map((c) => (
-            <div
-              key={c.title}
-              className="p-8 rounded-3xl bg-gradient-to-b from-slate-50 via-white to-emerald-50/30 border border-emerald-200/80 hover:border-emerald-400 transition duration-300 shadow-sm hover:shadow-xl hover:shadow-emerald-500/10 flex flex-col justify-between relative overflow-hidden group"
-            >
-              <div className={`absolute top-0 left-0 h-1 w-full bg-gradient-to-r ${c.gradient}`} />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left Featured Story Block (Deep Forest) */}
+          <Reveal className="lg:col-span-7">
+            <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-[2.25rem] bg-gradient-to-br from-[#062920] via-[#07362a] to-[#041812] p-8 text-emerald-50 shadow-xl sm:p-10">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-16 -bottom-16 h-64 w-64 rounded-full bg-emerald-400/15 blur-3xl"
+              />
               <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div className="w-14 h-14 rounded-2xl bg-white border border-emerald-200 flex items-center justify-center text-brand-900 shadow-sm ring-4 ring-emerald-100/60 group-hover:scale-105 transition-transform">
-                    {c.icon}
-                  </div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100/70 border border-emerald-200 px-2.5 py-1 rounded-full">
-                    {c.badge}
-                  </span>
+                <span className="font-mono text-[11px] font-bold tracking-[0.2em] text-emerald-300 uppercase">
+                  9:00 PM · Real problem
+                </span>
+                <h3 className="mt-4 font-editorial text-2xl leading-snug font-bold text-white sm:text-4xl">
+                  A child has a fever at 9 pm. Calling five medical stores just to hear &ldquo;out of stock&rdquo; isn&apos;t a workflow.
+                </h3>
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-emerald-100/80 sm:text-base">
+                  Multi-day shipping apps don&apos;t help when you need medicine tonight. PharmaLink asks every verified store around you in parallel so you make one calm trip.
+                </p>
+              </div>
+
+              {/* Old vs New Mini Comparison */}
+              <div className="relative z-10 mt-8 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-black/25 p-4">
+                  <p className="font-mono text-[10px] font-bold tracking-widest text-rose-300/90 uppercase">
+                    Without PharmaLink
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-emerald-100/65 line-through decoration-rose-400/60">
+                    Call Store 1 → Busy · Drive to Store 2 → Missing 1 item · Queue at Store 3
+                  </p>
                 </div>
-                <h3 className="text-xl font-bold text-brand-950 mb-2.5">{c.title}</h3>
-                <p className="text-sm text-slate-600 leading-relaxed">{c.desc}</p>
+                <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4">
+                  <p className="font-mono text-[10px] font-bold tracking-widest text-emerald-300 uppercase">
+                    With PharmaLink
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed font-semibold text-white">
+                    One broadcast → Verified replies in minutes → One reserved pickup
+                  </p>
+                </div>
               </div>
             </div>
-          ))}
+          </Reveal>
+
+          {/* Right Stacked Asymmetric Blocks */}
+          <div className="flex flex-col gap-6 lg:col-span-5">
+            {/* Top: Warm editorial callout */}
+            <Reveal delayMs={100} className="flex-1">
+              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-[2rem] border border-accent/25 bg-accent/10 p-7 transition hover:border-accent/45">
+                <div className="flex items-start justify-between gap-4">
+                  <span className="font-mono text-[10px] font-bold tracking-[0.2em] text-accent uppercase">
+                    Zero guesswork
+                  </span>
+                  <span className="rounded-full border border-accent/30 bg-surface/80 px-2.5 py-0.5 font-mono text-[10px] font-bold text-accent">
+                    Floor-checked
+                  </span>
+                </div>
+                <div className="mt-6">
+                  <h3 className="text-xl font-bold text-ink">
+                    Pharmacy-controlled stock
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                    We don&apos;t scrape stale catalogs. Every availability reply is ticked by a registered pharmacist on the floor and timestamped for freshness.
+                  </p>
+                </div>
+              </div>
+            </Reveal>
+
+            {/* Bottom: Subtle concentric radar graphic */}
+            <Reveal delayMs={180} className="flex-1">
+              <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-[2rem] border border-border bg-surface-muted/70 p-7 transition hover:border-primary/40">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 180 180"
+                  className="pointer-events-none absolute -right-10 -bottom-10 h-44 w-44 text-primary/20"
+                  fill="none"
+                  stroke="currentColor"
+                >
+                  <circle cx="110" cy="110" r="28" strokeWidth="1.5" strokeDasharray="4 4" />
+                  <circle cx="110" cy="110" r="56" strokeWidth="1.5" strokeDasharray="4 4" />
+                  <circle cx="110" cy="110" r="84" strokeWidth="1.5" />
+                  <circle cx="110" cy="110" r="5" fill="currentColor" />
+                </svg>
+                <span className="font-mono text-[10px] font-bold tracking-[0.2em] text-primary uppercase">
+                  Hyperlocal by design
+                </span>
+                <div className="relative z-10 mt-6 max-w-xs">
+                  <h3 className="text-xl font-bold text-ink">
+                    Built around real walking circles
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                    Reliability scores reward neighbourhood stores that consistently keep their confirmed items ready on the shelf.
+                  </p>
+                </div>
+              </div>
+            </Reveal>
+          </div>
         </div>
       </div>
     </section>
@@ -840,168 +1201,189 @@ function WhyPharmaLinkSection() {
 }
 
 /**
- * Choose Role Section (Patients, Pharmacy, Admin)
+ * Choose Role Section — Contrasted 3-column architectural layout (inverted center pillar)
  */
-function ChooseRoleSection() {
+function ChooseRoleSection({
+  isSignedIn,
+  role,
+}: {
+  isSignedIn: boolean;
+  role?: UserRole;
+}) {
   return (
-    <section className="py-20 lg:py-24 bg-sage-50 border-t border-slate-200/80 dark:bg-slate-950 dark:border-slate-800" id="roles">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-2xl mb-12">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold tracking-widest text-emerald-900 uppercase mb-3">
-            Choose your role
+    <section
+      className="border-t border-border bg-canvas py-20 lg:py-28"
+      id="roles"
+    >
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <Reveal className="mb-14 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div className="max-w-xl">
+            <p className="mb-3 font-mono text-[11px] font-bold tracking-[0.2em] text-primary uppercase">
+              Choose your workspace
+            </p>
+            <h2 className="font-editorial text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-5xl">
+              Three sides of the same counter.
+            </h2>
           </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-3 dark:text-white">
-            Three ways to use PharmaLink.
-          </h2>
-          <p className="text-slate-600 text-sm sm:text-base">
-            Every account is a single sign-in — pick the role that fits you. You can be both a patient and a pharmacy owner with the same phone number.
+          <p className="max-w-sm text-sm text-ink-muted">
+            One verified email sign-in routes you straight to the tools built for your role.
           </p>
-        </div>
+        </Reveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Patient Card */}
-          <div className="bg-white rounded-3xl p-8 border border-emerald-200 hover:border-emerald-400 hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-300 flex flex-col justify-between shadow-sm group transform hover:-translate-y-1 relative overflow-hidden">
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-6">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-brand-800 shadow-xs ring-4 ring-emerald-50 group-hover:bg-brand-900 group-hover:text-emerald-300 transition-colors">
-                  <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                    />
-                  </svg>
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+          {/* 01 Patient */}
+          <Reveal delayMs={0} className="h-full">
+            <div className="group flex h-full flex-col justify-between rounded-[2rem] border border-border bg-surface p-8 transition-all duration-300 hover:-translate-y-1 hover:border-primary/45 hover:shadow-lg">
+              <div>
+                <div className="flex items-baseline justify-between border-b border-border pb-5">
+                  <span className="font-mono text-3xl font-bold tracking-tight text-primary/35 transition-colors group-hover:text-primary">
+                    01
+                  </span>
+                  <span className="font-mono text-[10px] font-bold tracking-[0.18em] text-ink-muted uppercase">
+                    Patients
+                  </span>
                 </div>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-                  For Patients
-                </span>
+                <h3 className="mt-6 text-2xl font-bold tracking-tight text-ink">
+                  I need medicines
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+                  Post one medicine list, watch local stores confirm live stock, and reserve your express counter pickup.
+                </p>
+                <ul className="mt-6 space-y-2 text-xs font-medium text-ink/85">
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    Multi-item broadcast inside 1–5 km
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    Prescription upload gate when required
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    Private pickup code on confirmation
+                  </li>
+                </ul>
               </div>
-              <h3 className="text-2xl font-bold text-slate-900 mb-2.5">I need medicines</h3>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                Search, broadcast a list to nearby stores, watch availability come back live, and reserve your express pickup.
-              </p>
-            </div>
-            <div className="pt-4 border-t border-slate-100 relative z-10">
               <Link
-                className="inline-flex items-center justify-between w-full px-4 py-3 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/80 text-sm font-bold text-brand-900 transition-colors group"
-                href="/login?role=patient"
+                href={isSignedIn && role === "patient" ? "/dashboard" : "/login?role=patient"}
+                className="mt-8 inline-flex items-center justify-between border-t border-border pt-5 text-sm font-bold text-primary transition hover:text-ink"
               >
-                <span>Get started as a patient</span>
-                <svg
-                  className="w-4 h-4 ml-1 group-hover:translate-x-1.5 transition-transform text-emerald-700"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M9 5l7 7-7 7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                  />
-                </svg>
+                <span>
+                  {isSignedIn && role === "patient"
+                    ? "Open patient dashboard"
+                    : "Continue as patient"}
+                </span>
+                <span aria-hidden="true" className="text-lg transition-transform group-hover:translate-x-1.5">
+                  →
+                </span>
               </Link>
             </div>
-          </div>
+          </Reveal>
 
-          {/* Pharmacy Card (Featured) */}
-          <div
-            className="bg-white rounded-3xl p-8 border-2 border-emerald-500 ring-4 ring-emerald-100 hover:border-emerald-600 transition-all duration-300 flex flex-col justify-between shadow-xl shadow-emerald-900/10 relative overflow-hidden group transform hover:-translate-y-1"
-            id="for-pharmacies"
-          >
-            <div className="absolute -top-3 right-5 bg-gradient-to-r from-amberAccent-500 to-amberAccent-600 text-brand-950 text-[10px] font-extrabold uppercase tracking-widest px-3.5 py-1 rounded-full shadow-md z-20">
-              Chemist Partner
-            </div>
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-6">
-                <div className="w-14 h-14 rounded-2xl bg-brand-900 border border-emerald-700 flex items-center justify-center text-emerald-300 shadow-md ring-4 ring-emerald-100">
-                  <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                    />
-                  </svg>
+          {/* 02 Pharmacy — Stands out through inverted contrast & scale, not stickers */}
+          <Reveal delayMs={90} className="h-full">
+            <div
+              id="for-pharmacies"
+              className="group relative flex h-full flex-col justify-between overflow-hidden rounded-[2rem] bg-gradient-to-b from-[#073428] via-[#06281f] to-[#041913] p-8 text-emerald-50 shadow-2xl shadow-[#04241b]/25 transition-all duration-300 hover:-translate-y-1.5 lg:-my-3"
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-emerald-400/20 blur-3xl"
+              />
+              <div className="relative z-10">
+                <div className="flex items-baseline justify-between border-b border-emerald-400/20 pb-5">
+                  <span className="font-mono text-3xl font-bold tracking-tight text-emerald-300">
+                    02
+                  </span>
+                  <span className="font-mono text-[10px] font-bold tracking-[0.18em] text-amber-300 uppercase">
+                    Pharmacy Partner
+                  </span>
                 </div>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full border border-emerald-200">
-                  Featured Store
-                </span>
+                <h3 className="mt-6 text-2xl font-bold tracking-tight text-white">
+                  I run a pharmacy
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-emerald-100/80">
+                  Answer nearby requests item-by-item with zero delivery headaches. Confirmed items stay reserved until walk-in pickup.
+                </p>
+                <ul className="mt-6 space-y-2 text-xs font-medium text-emerald-50/90">
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Saved inventory pre-checks for faster replies
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Simple pickup-code verification at the desk
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Earn higher reliability scores automatically
+                  </li>
+                </ul>
               </div>
-              <h3 className="text-2xl font-bold text-slate-900 mb-2.5">I run a pharmacy</h3>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                Answer patient broadcasts item-by-item with zero paperwork. Confirm stock once, and it stays reserved until the patient arrives at your counter.
-              </p>
-            </div>
-            <div className="pt-4 border-t border-emerald-100 relative z-10">
               <Link
-                className="inline-flex items-center justify-between w-full px-4 py-3 rounded-2xl bg-brand-950 hover:bg-brand-900 text-white text-sm font-bold shadow-md shadow-brand-950/20 transition-all group"
-                href="/login?role=pharmacy"
+                href={isSignedIn && role === "pharmacy" ? "/pharmacy" : "/login?role=pharmacy"}
+                className="btn-shimmer relative z-10 mt-8 inline-flex items-center justify-between rounded-2xl bg-emerald-400 px-5 py-3.5 text-sm font-bold text-[#041d15] shadow-lg transition hover:bg-emerald-300"
               >
-                <span>Get started as a pharmacy</span>
-                <svg
-                  className="w-4 h-4 ml-1 group-hover:translate-x-1.5 transition-transform text-emerald-300"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M9 5l7 7-7 7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                  />
-                </svg>
+                <span>
+                  {isSignedIn && role === "pharmacy"
+                    ? "Open pharmacy dashboard"
+                    : "Register or sign in"}
+                </span>
+                <span aria-hidden="true" className="text-lg transition-transform group-hover:translate-x-1">
+                  →
+                </span>
               </Link>
             </div>
-          </div>
+          </Reveal>
 
-          {/* Admin Card */}
-          <div className="bg-white rounded-3xl p-8 border border-emerald-200 hover:border-emerald-400 hover:shadow-2xl hover:shadow-emerald-500/10 transition-all duration-300 flex flex-col justify-between shadow-sm group transform hover:-translate-y-1 relative overflow-hidden">
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-6">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-brand-800 shadow-xs ring-4 ring-emerald-50 group-hover:bg-brand-900 group-hover:text-emerald-300 transition-colors">
-                  <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                    />
-                  </svg>
+          {/* 03 Admin */}
+          <Reveal delayMs={180} className="h-full">
+            <div className="group flex h-full flex-col justify-between rounded-[2rem] border border-border bg-surface p-8 transition-all duration-300 hover:-translate-y-1 hover:border-primary/45 hover:shadow-lg">
+              <div>
+                <div className="flex items-baseline justify-between border-b border-border pb-5">
+                  <span className="font-mono text-3xl font-bold tracking-tight text-primary/35 transition-colors group-hover:text-primary">
+                    03
+                  </span>
+                  <span className="font-mono text-[10px] font-bold tracking-[0.18em] text-ink-muted uppercase">
+                    Verifiers
+                  </span>
                 </div>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-                  Verifiers
-                </span>
+                <h3 className="mt-6 text-2xl font-bold tracking-tight text-ink">
+                  I&apos;m an admin / verifier
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+                  Review submitted licenses, run consistency checks, and protect trust across every neighbourhood pharmacy.
+                </p>
+                <ul className="mt-6 space-y-2 text-xs font-medium text-ink/85">
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    Document &amp; pharmacist audit queue
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    Approve, request info, or suspend stores
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    Live response &amp; fulfillment metrics
+                  </li>
+                </ul>
               </div>
-              <h3 className="text-2xl font-bold text-slate-900 mb-2.5">I&apos;m an admin / verifier</h3>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                Review pharmacy licenses, approve physical drug store registrations, and watch network health pharmacy-by-pharmacy.
-              </p>
-            </div>
-            <div className="pt-4 border-t border-slate-100 relative z-10">
               <Link
-                className="inline-flex items-center justify-between w-full px-4 py-3 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/80 text-sm font-bold text-brand-900 transition-colors group"
-                href="/login?role=admin"
+                href={isSignedIn && role === "admin" ? "/admin" : "/login?role=admin"}
+                className="mt-8 inline-flex items-center justify-between border-t border-border pt-5 text-sm font-bold text-primary transition hover:text-ink"
               >
-                <span>Admin sign-in</span>
-                <svg
-                  className="w-4 h-4 ml-1 group-hover:translate-x-1.5 transition-transform text-emerald-700"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M9 5l7 7-7 7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                  />
-                </svg>
+                <span>
+                  {isSignedIn && role === "admin"
+                    ? "Open admin console"
+                    : "Admin sign-in"}
+                </span>
+                <span aria-hidden="true" className="text-lg transition-transform group-hover:translate-x-1.5">
+                  →
+                </span>
               </Link>
             </div>
-          </div>
+          </Reveal>
         </div>
       </div>
     </section>
@@ -1011,28 +1393,41 @@ function ChooseRoleSection() {
 /**
  * Pre-Footer Banner
  */
-function PreFooterBanner() {
+function PreFooterBanner({
+  isSignedIn,
+  role,
+}: {
+  isSignedIn: boolean;
+  role?: UserRole;
+}) {
+  const dashboardHref = getDashboardHref(role);
   return (
-    <section className="py-16 sm:py-24 bg-gradient-to-br from-brand-950 via-[#063F30] to-emerald-950 text-white relative overflow-hidden">
-      {/* Ambient Glow Decor */}
-      <div className="absolute -right-20 -bottom-20 w-96 h-96 bg-emerald-500/20 rounded-full filter blur-[100px] pointer-events-none" />
-      <div className="absolute -left-20 -top-20 w-96 h-96 bg-teal-400/15 rounded-full filter blur-[100px] pointer-events-none" />
+    <section className="relative overflow-hidden border-t border-emerald-900/40 bg-gradient-to-br from-[#04241b] via-[#073b2d] to-[#052920] py-16 text-white sm:py-24">
+      <div className="animate-aurora pointer-events-none absolute -right-20 -bottom-20 h-96 w-96 rounded-full bg-emerald-400/20 blur-[110px]" />
+      <div
+        className="animate-aurora pointer-events-none absolute -top-20 -left-20 h-96 w-96 rounded-full bg-teal-300/15 blur-[110px]"
+        style={{ animationDelay: "4s" }}
+      />
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
-        <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial tracking-tight text-white mb-5">
+      <Reveal className="relative z-10 mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
+        <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1 text-[11px] font-bold tracking-widest text-emerald-200 uppercase">
+          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+          Ready when you need it
+        </span>
+        <h2 className="mb-5 font-editorial text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
           Find your medicines before you leave home.
         </h2>
-        <p className="text-emerald-100 text-base sm:text-lg max-w-2xl mx-auto font-normal mb-8 leading-relaxed">
-          A pilot for one neighbourhood. Five to ten verified pharmacies. One short trip when you need it most.
+        <p className="mx-auto mb-8 max-w-2xl text-base leading-relaxed font-normal text-emerald-100/90 sm:text-lg">
+          A pilot for one neighbourhood. Verified pharmacies. One short trip when you need it most.
         </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+        <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
           <Link
-            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 bg-white text-brand-950 hover:bg-emerald-50 font-bold px-8 py-3.5 rounded-full shadow-xl shadow-brand-950/40 transition group border border-emerald-200"
-            href="/login"
+            className="group inline-flex w-full items-center justify-center gap-2 rounded-full border border-emerald-200 bg-white px-8 py-3.5 font-bold text-[#04241b] shadow-xl shadow-black/30 transition hover:-translate-y-0.5 hover:bg-emerald-50 sm:w-auto"
+            href={isSignedIn ? dashboardHref : "/login"}
           >
-            <span>Sign in to PharmaLink</span>
+            <span>{isSignedIn ? "Open my dashboard" : "Sign in to PharmaLink"}</span>
             <svg
-              className="w-4 h-4 text-brand-900 group-hover:translate-x-1 transition-transform"
+              className="h-4 w-4 transition-transform group-hover:translate-x-1"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -1046,78 +1441,73 @@ function PreFooterBanner() {
             </svg>
           </Link>
           <Link
-            className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 rounded-full border border-emerald-500/40 text-emerald-100 hover:bg-emerald-900/60 font-semibold text-sm transition backdrop-blur-sm"
-            href="/login?role=pharmacy"
+            className="inline-flex w-full items-center justify-center rounded-full border border-emerald-400/40 px-6 py-3.5 text-sm font-semibold text-emerald-100 backdrop-blur-sm transition hover:bg-emerald-900/50 sm:w-auto"
+            href={isSignedIn && role === "patient" ? "/dashboard/new" : "/login?role=pharmacy"}
           >
-            Register your medical store
+            {isSignedIn && role === "patient"
+              ? "Create new request"
+              : "Register your medical store"}
           </Link>
         </div>
-      </div>
+      </Reveal>
     </section>
   );
 }
 
 /**
- * Main Footer
+ * Main Footer (harmonized light & dark mode)
  */
 function MainFooter() {
   return (
-    <footer className="bg-white border-t border-slate-200 py-16 text-slate-600 text-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-10 pb-12 border-b border-slate-100">
+    <footer className="border-t border-border bg-surface py-16 text-sm text-ink-muted dark:bg-[#050e0b]">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-10 border-b border-border pb-12 md:grid-cols-5">
           {/* Col 1: Brand Info */}
-          <div className="md:col-span-2 space-y-4">
-            <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-xl bg-brand-900 flex items-center justify-center text-white shadow-sm">
-                <svg
-                  className="w-4 h-4 text-emerald-400"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
-                </svg>
-              </div>
-              <span className="text-xl font-bold tracking-tight text-brand-950">PharmaLink</span>
+          <div className="space-y-4 md:col-span-2">
+            <div className="flex items-center gap-3">
+              <LogoMark className="h-9 w-9 text-primary" />
+              <span className="text-xl font-bold tracking-tight text-ink">
+                {APP_NAME}
+                <span className="text-primary">.</span>
+              </span>
             </div>
-            <p className="text-xs text-slate-500 max-w-sm leading-relaxed">
+            <p className="max-w-sm text-xs leading-relaxed text-ink-muted">
               Real-time local medicine availability, built around the way neighbourhood pharmacies actually work.
             </p>
-            <div className="pt-2 flex items-center space-x-3 text-xs text-slate-600">
-              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
+            <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-ink-muted">
+              <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
                 Pilot Phase 1
               </span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span>No delivery markups</span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span>Zero online payments</span>
             </div>
           </div>
 
           {/* Col 2: Product */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 mb-4">
+            <h4 className="mb-4 text-xs font-bold tracking-wider text-ink uppercase">
               Product
             </h4>
-            <ul className="space-y-2.5 text-xs text-slate-500">
+            <ul className="space-y-2.5 text-xs text-ink-muted">
               <li>
-                <Link className="hover:text-brand-900 transition" href="/login?role=patient">
+                <Link className="transition hover:text-primary" href="/login?role=patient">
                   Find my medicines
                 </Link>
               </li>
               <li>
-                <Link className="hover:text-brand-900 transition" href="/login?role=pharmacy">
+                <Link className="transition hover:text-primary" href="/login?role=pharmacy">
                   For pharmacies
                 </Link>
               </li>
               <li>
-                <Link className="hover:text-brand-900 transition" href="/login?role=admin">
+                <Link className="transition hover:text-primary" href="/login?role=admin">
                   For admins
                 </Link>
               </li>
               <li>
-                <a className="hover:text-brand-900 transition" href="#search-medicine">
+                <a className="transition hover:text-primary" href="#search-medicine">
                   Broadcast status
                 </a>
               </li>
@@ -1126,25 +1516,27 @@ function MainFooter() {
 
           {/* Col 3: Pilot */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 mb-4">Pilot</h4>
-            <ul className="space-y-2.5 text-xs text-slate-500">
+            <h4 className="mb-4 text-xs font-bold tracking-wider text-ink uppercase">
+              Pilot
+            </h4>
+            <ul className="space-y-2.5 text-xs text-ink-muted">
               <li>
-                <a className="hover:text-brand-900 transition" href="#how-it-works">
+                <a className="transition hover:text-primary" href="#how-it-works">
                   How it works
                 </a>
               </li>
               <li>
-                <a className="hover:text-brand-900 transition" href="#search-medicine">
+                <a className="transition hover:text-primary" href="#search-medicine">
                   Coverage area
                 </a>
               </li>
               <li>
-                <a className="hover:text-brand-900 transition" href="#why-local">
+                <a className="transition hover:text-primary" href="#why-local">
                   Store verification
                 </a>
               </li>
               <li>
-                <a className="hover:text-brand-900 transition" href="#roles">
+                <a className="transition hover:text-primary" href="#roles">
                   Roles &amp; Access
                 </a>
               </li>
@@ -1153,30 +1545,30 @@ function MainFooter() {
 
           {/* Col 4: Project */}
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 mb-4">
+            <h4 className="mb-4 text-xs font-bold tracking-wider text-ink uppercase">
               Project
             </h4>
-            <ul className="space-y-2.5 text-xs text-slate-500">
+            <ul className="space-y-2.5 text-xs text-ink-muted">
               <li>
-                <span className="hover:text-brand-900 transition cursor-default">About</span>
+                <span className="cursor-default transition hover:text-ink">About</span>
               </li>
               <li>
-                <span className="hover:text-brand-900 transition cursor-default">Privacy policy</span>
+                <span className="cursor-default transition hover:text-ink">Privacy policy</span>
               </li>
               <li>
-                <span className="hover:text-brand-900 transition cursor-default">Drug store compliance</span>
+                <span className="cursor-default transition hover:text-ink">Drug store compliance</span>
               </li>
               <li>
-                <span className="hover:text-brand-900 transition cursor-default">Contact team</span>
+                <span className="cursor-default transition hover:text-ink">Contact team</span>
               </li>
             </ul>
           </div>
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-600 gap-4">
-          <div>© 2026 PharmaLink. Pilot for one neighbourhood.</div>
-          <div className="font-mono text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1 rounded border border-slate-200">
+        <div className="flex flex-col items-center justify-between gap-4 pt-8 text-xs text-ink-muted sm:flex-row">
+          <div>© 2026 {APP_NAME}. Pilot for one neighbourhood.</div>
+          <div className="rounded-lg border border-border bg-surface-muted/60 px-2.5 py-1 font-mono text-[11px] text-ink-muted">
             v1 • reserve &amp; pickup, no delivery, no online payment
           </div>
         </div>

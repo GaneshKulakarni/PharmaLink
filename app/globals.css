@@ -4,53 +4,93 @@
 
 /*
  * PharmaLink design tokens — defined ONCE here as CSS variables.
- * Components must never hardcode hex values; use the Tailwind
- * color tokens mapped in tailwind.config.ts (bg-primary, text-ink-muted, ...).
+ * Components should use the Tailwind color tokens mapped in tailwind.config.ts
+ * (bg-primary, bg-surface, bg-surface-muted, text-ink, text-ink-muted, ...).
  *
- * Palette rationale (see PRD §14): teal-green primary = trust + health,
- * terracotta accent reserved ONLY for time-sensitive moments.
+ * Palette rationale (see PRD §14): deep teal-green / botanical forest = trust,
+ * calm urgency, local health; warm terracotta/amber accent reserved strictly
+ * for time-sensitive moments (live pings, deadlines, pickup urgency).
  */
 
 :root {
   color-scheme: light;
-  --color-primary: #1d6f5c; /* deep teal-green — trust, health, calm urgency */
-  --color-primary-foreground: #f5faf8;
-  --color-accent: #e67e4d; /* warm terracotta-orange — ONLY time-sensitive CTAs */
-  --color-accent-foreground: #2a1408;
+  --color-bg: #f4f8f6;
+  --color-primary: #146350; /* deep teal-green — trust, health, calm urgency */
+  --color-primary-rgb: 20 99 80;
+  --color-primary-foreground: #f4faf8;
+  --color-primary-foreground-rgb: 244 250 248;
+  --color-accent: #e06d38; /* warm terracotta-orange — time-sensitive CTAs */
+  --color-accent-rgb: 224 109 56;
+  --color-accent-foreground: #fff8f4;
+  --color-accent-foreground-rgb: 255 248 244;
   --color-surface: #ffffff;
-  --color-surface-muted: #f3f6f5;
-  --color-ink: #14261f; /* near-black with a green undertone for headings */
-  --color-ink-muted: #5b6b65;
-  --color-success: #2e8b57;
-  --color-warning: #c4841d;
+  --color-surface-rgb: 255 255 255;
+  --color-surface-muted: #eef4f1;
+  --color-surface-muted-rgb: 238 244 241;
+  --color-ink: #0f241c; /* rich near-black with subtle forest undertone */
+  --color-ink-rgb: 15 36 28;
+  --color-ink-muted: #4f665e;
+  --color-ink-muted-rgb: 79 102 94;
+  --color-success: #1b8a5a;
+  --color-success-rgb: 27 138 90;
+  --color-warning: #c27c14;
+  --color-warning-rgb: 194 124 20;
   --color-danger: #c0392b;
-  --color-border: #e1e7e4;
+  --color-danger-rgb: 192 57 43;
+  --color-border: #d8e5df;
+  --color-border-rgb: 216 229 223;
+  --color-ring-rgb: 20, 148, 114;
 }
 
 .dark {
   color-scheme: dark;
-  --color-primary: #4fbf9f;
-  --color-primary-foreground: #0b1512;
-  --color-accent: #f2905f;
-  --color-accent-foreground: #1b0d04;
-  --color-surface: #10201b;
-  --color-surface-muted: #16281f;
-  --color-ink: #eaf3f0;
-  --color-ink-muted: #9db3ac;
-  --color-success: #4cb782;
-  --color-warning: #e0a83e;
-  --color-danger: #e0574a;
-  --color-border: #223930;
+  --color-bg: #071310; /* deep pine-obsidian canvas — zero harsh black or blue slate */
+  --color-primary: #44c49f; /* luminous botanical mint-teal with crisp contrast */
+  --color-primary-rgb: 68 196 159;
+  --color-primary-foreground: #05120e;
+  --color-primary-foreground-rgb: 5 18 14;
+  --color-accent: #f49563; /* warm amber-terracotta glow for time-sensitive states */
+  --color-accent-rgb: 244 149 99;
+  --color-accent-foreground: #1b0c04;
+  --color-accent-foreground-rgb: 27 12 4;
+  --color-surface: #0e1f1a; /* elevated forest card surface */
+  --color-surface-rgb: 14 31 26;
+  --color-surface-muted: #142a23; /* interactive wells, inputs, recessed pills */
+  --color-surface-muted-rgb: 20 42 35;
+  --color-ink: #eaf5f1; /* soft clinical mint-white — comfortable night reading */
+  --color-ink-rgb: 234 245 241;
+  --color-ink-muted: #93b3a8; /* WCAG AA sage gray */
+  --color-ink-muted-rgb: 147 179 168;
+  --color-success: #40c48a;
+  --color-success-rgb: 64 196 138;
+  --color-warning: #e8b04a;
+  --color-warning-rgb: 232 176 74;
+  --color-danger: #f0695d;
+  --color-danger-rgb: 240 105 93;
+  --color-border: #1e3a30; /* subtle emerald-tinted hairline */
+  --color-border-rgb: 30 58 48;
+  --color-ring-rgb: 68, 196, 159;
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-bg);
+  }
+
   body {
-    @apply bg-surface text-ink antialiased;
+    background-color: var(--color-bg);
+    @apply text-ink antialiased;
     /* Readability for all ages (gov.uk/older-adult guidance): slightly
        larger base text with generous line-height and letter spacing. */
     font-size: 1.0625rem;
     line-height: 1.65;
     letter-spacing: 0.01em;
+  }
+
+  ::selection {
+    background-color: rgba(var(--color-ring-rgb), 0.25);
+    color: var(--color-ink);
   }
 
   :focus-visible {
@@ -62,70 +102,236 @@
   .text-balance {
     text-wrap: balance;
   }
+
+  .bg-canvas {
+    background-color: var(--color-bg);
+  }
 }
 
-/* Stitch design utilities */
+/* Unified ambient backdrop for all inner app workflows */
+.app-backdrop {
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(ellipse 65% 42% at 50% -8%, rgba(var(--color-ring-rgb), 0.12), transparent 72%),
+    radial-gradient(circle at 92% 18%, rgba(224, 109, 56, 0.06), transparent 40%),
+    radial-gradient(circle at 1px 1px, rgba(var(--color-ring-rgb), 0.09) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 32px 32px;
+  background-repeat: no-repeat, no-repeat, repeat;
+}
+
+.dark .app-backdrop {
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -10%, rgba(68, 196, 159, 0.14), transparent 72%),
+    radial-gradient(circle at 92% 16%, rgba(244, 149, 99, 0.07), transparent 42%),
+    radial-gradient(circle at 1px 1px, rgba(68, 196, 159, 0.07) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 32px 32px;
+  background-repeat: no-repeat, no-repeat, repeat;
+}
+
+/* Subtle editorial serif/display alias kept consistent with Atkinson Hyperlegible */
 .font-editorial {
-  font-family: 'Atkinson Hyperlegible', Verdana, system-ui, sans-serif;
-  letter-spacing: 0;
+  font-family: "Atkinson Hyperlegible", var(--font-atkinson), Verdana, system-ui, sans-serif;
+  letter-spacing: -0.015em;
 }
 
+/* Radar broadcast concentric rings */
 .radar-ring {
-  border: 1px solid rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(var(--color-ring-rgb), 0.28);
   position: absolute;
   border-radius: 9999px;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.radar-ring-animated {
+  animation: radar-expand 4.6s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
 }
 
 .badge-glass-dark {
-  background: rgba(4, 42, 32, 0.78);
+  background: rgba(4, 30, 23, 0.8);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(52, 211, 153, 0.25);
+  border: 1px solid rgba(68, 196, 159, 0.3);
 }
 
 .badge-glass-light {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(229, 231, 235, 0.9);
+  border: 1px solid rgba(216, 229, 223, 0.95);
 }
 
 .glow-aura-emerald {
-  box-shadow: 0 20px 60px -15px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 22px 60px -18px rgba(20, 99, 80, 0.22), 0 4px 16px -4px rgba(15, 36, 28, 0.06);
+}
+
+.dark .glow-aura-emerald {
+  box-shadow: 0 24px 64px -18px rgba(68, 196, 159, 0.16), 0 0 0 1px rgba(68, 196, 159, 0.08);
 }
 
 .glow-aura-teal {
   box-shadow: 0 25px 70px -18px rgba(6, 78, 59, 0.35);
 }
 
+.dark .glow-aura-teal {
+  box-shadow: 0 25px 70px -18px rgba(0, 0, 0, 0.6), 0 0 40px -12px rgba(68, 196, 159, 0.12);
+}
+
 /* Glassmorphism navigation (shared by landing + in-app headers). */
 .glass-nav {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(245, 250, 248, 0.55));
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(244, 248, 246, 0.72));
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: 0 8px 32px rgba(20, 38, 31, 0.08);
+  border-bottom: 1px solid rgba(20, 99, 80, 0.1);
+  box-shadow: 0 8px 28px rgba(15, 36, 28, 0.05);
 }
 
 .dark .glass-nav {
-  background: linear-gradient(135deg, rgba(16, 32, 27, 0.78), rgba(16, 32, 27, 0.62));
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(135deg, rgba(7, 19, 16, 0.86), rgba(14, 31, 26, 0.78));
+  border-bottom: 1px solid rgba(68, 196, 159, 0.14);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
 }
 
 .glass-nav-accent {
-  background: linear-gradient(135deg, rgba(29, 111, 92, 0.88), rgba(23, 92, 76, 0.82));
+  background: linear-gradient(135deg, rgba(20, 99, 80, 0.94), rgba(13, 74, 59, 0.9));
   backdrop-filter: blur(18px) saturate(150%);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 8px 32px rgba(20, 38, 31, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 32px rgba(7, 19, 16, 0.25);
+}
+
+/* Hero grid pattern (auto-adapts cleanly in light & dark mode) */
+.hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(20, 99, 80, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 99, 80, 0.055) 1px, transparent 1px);
+  background-size: 46px 46px;
+}
+
+.dark .hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(68, 196, 159, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(68, 196, 159, 0.065) 1px, transparent 1px);
+  background-size: 46px 46px;
+}
+
+/* Scroll-reveal utility powered by IntersectionObserver (<Reveal />) */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Motion keyframes */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes aurora-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes radar-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.45);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-aurora {
+  animation: aurora-drift 12s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: float-slow 5.5s ease-in-out infinite;
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: shimmer-sweep 4.2s ease-in-out infinite;
+  pointer-events: none;
 }
 
 /* Reduced motion (PRD §24/§27): honour the OS setting for all animation. */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .btn-shimmer::after {
+    animation: none !important;
+    display: none;
+  }
+
   *,
   *::before,
   *::after {
@@ -135,4 +341,3 @@
     scroll-behavior: auto !important;
   }
 }
-

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton, SkeletonCard } from "@/components/shared/Skeleton";
+import { VirtualCityMap } from "@/components/request/VirtualCityMap";
 import {
   BroadcastIcon,
   CheckSealIcon,
@@ -47,6 +48,7 @@ interface RequestDTO {
   id: string;
   status: string;
   radiusKm: number;
+  location?: { lat: number; lng: number };
   pickupBy: string;
   items: Item[];
   escalation: {
@@ -343,6 +345,37 @@ export function LiveMatching({
         />
       ) : null}
 
+      {/* Live Virtual City Radar Map */}
+      {data.location && data.responses.length > 0 ? (
+        <div className="rounded-3xl border border-border bg-surface p-5 shadow-sm">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-bold text-ink">
+                Live pharmacy radar
+              </h2>
+              <p className="text-xs text-ink-muted">
+                Watch connected virtual medicals flip status automatically as responses arrive.
+              </p>
+            </div>
+            {live && pending.length > 0 ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-[11px] font-bold text-warning">
+                <span className="h-1.5 w-1.5 rounded-full bg-warning animate-ping" />
+                {pending.length} checking stock…
+              </span>
+            ) : null}
+          </div>
+          <VirtualCityMap
+            lat={data.location.lat}
+            lng={data.location.lng}
+            radiusKm={data.radiusKm}
+            responses={data.responses}
+            confirmedPharmacyId={data.order?.pharmacyId ?? null}
+            readOnly
+            compact
+          />
+        </div>
+      ) : null}
+
       {/* Responses */}
       <div>
         <div className="mb-3 flex items-end justify-between">
@@ -430,43 +463,47 @@ function PickupCodePanel({
         ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address)}`
         : null;
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-primary/40 bg-primary p-6 text-primary-foreground shadow-xl shadow-primary/20">
+    <div className="relative overflow-hidden rounded-3xl border border-emerald-500/35 bg-gradient-to-br from-[#062b21] via-[#073a2c] to-[#041812] p-6 text-emerald-50 shadow-2xl shadow-black/30">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-25"
+        className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-emerald-400/15 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-20"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.2) 1px, transparent 0)",
+            "radial-gradient(circle at 1px 1px, rgba(110, 231, 183, 0.35) 1px, transparent 0)",
           backgroundSize: "20px 20px",
         }}
       />
-      <div className="relative grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
+      <div className="relative grid gap-5 sm:grid-cols-[1fr_auto] sm:items-center">
         <div>
-          <p className="font-mono text-xs tracking-widest text-accent uppercase">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-400/15 px-3 py-1 font-mono text-[11px] font-bold tracking-widest text-emerald-300 uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
             Pickup confirmed
-          </p>
-          <h2 className="font-display mt-1 text-2xl font-semibold">
+          </span>
+          <h2 className="font-display mt-3 text-2xl font-bold tracking-tight text-white">
             Walk in with this code
           </h2>
-          <p className="mt-1 text-sm text-primary-foreground/80">
-            Show this at the counter. The pharmacist will mark your order as
-            fulfilled.
+          <p className="mt-1 text-sm text-emerald-100/80">
+            Show this at the counter. The pharmacist will mark your order as fulfilled.
           </p>
         </div>
-        <div className="rounded-2xl border border-primary-foreground/30 bg-primary-foreground/10 px-6 py-4 text-center">
-          <p className="font-mono text-3xl font-semibold tracking-[0.3em]">
+        <div className="rounded-2xl border border-emerald-400/40 bg-[#041812]/80 px-6 py-4 text-center shadow-inner">
+          <p className="font-mono text-3xl font-bold tracking-[0.3em] text-emerald-300">
             {order.pickupCode}
           </p>
-          <p className="mt-1 text-xs text-primary-foreground/80">
-            Status: {order.status}
+          <p className="mt-1 text-[11px] font-semibold tracking-wide text-emerald-100/75 uppercase">
+            {order.status.replace(/_/g, " ")}
           </p>
         </div>
       </div>
 
       {order.pharmacyName || directionsUrl || order.status === "awaiting_pickup" ? (
-        <div className="relative mt-4 flex flex-wrap items-center gap-2 border-t border-primary-foreground/20 pt-4">
+        <div className="relative mt-5 flex flex-wrap items-center gap-2.5 border-t border-emerald-400/20 pt-4">
           {order.pharmacyName ? (
-            <span className="text-sm text-primary-foreground/85">
+            <span className="text-sm font-medium text-emerald-50/90">
               {order.pharmacyName}
               {order.address ? ` · ${order.address}` : ""}
             </span>
@@ -477,7 +514,7 @@ function PickupCodePanel({
               href={directionsUrl}
               target="_blank"
               rel="noreferrer"
-              className="rounded-lg bg-primary-foreground px-3.5 py-2 text-sm font-semibold text-primary transition hover:opacity-90"
+              className="rounded-xl bg-emerald-400 px-4 py-2 text-xs font-bold text-[#041812] shadow-sm transition hover:bg-emerald-300"
             >
               Get directions
             </a>
@@ -488,7 +525,7 @@ function PickupCodePanel({
                 type="button"
                 onClick={onReportMismatch}
                 disabled={busy !== null}
-                className="rounded-lg border border-primary-foreground/40 px-3.5 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary-foreground/10 disabled:opacity-60"
+                className="rounded-xl border border-emerald-300/35 px-3.5 py-2 text-xs font-semibold text-emerald-50 transition hover:bg-emerald-400/10 disabled:opacity-60"
               >
                 {busy === "report" ? "Reporting…" : "Report stock mismatch"}
               </button>
@@ -496,7 +533,7 @@ function PickupCodePanel({
                 type="button"
                 onClick={onCancelReservation}
                 disabled={busy !== null}
-                className="rounded-lg border border-primary-foreground/40 px-3.5 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary-foreground/10 disabled:opacity-60"
+                className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
               >
                 {busy === "cancel" ? "Cancelling…" : "Cancel reservation"}
               </button>

@@ -19,8 +19,14 @@ const envSchema = z.object({
     .string()
     .min(1, "NEXTAUTH_SECRET is required — generate one with `openssl rand -base64 32`"),
 
-  // OTP delivery. SMS requires a provider; otherwise OTPs are logged to the
-  // console in development so the flow is fully testable without paid APIs.
+  // Email OTP delivery (primary login verification).
+  // "console" prints codes to the server terminal in local dev; switch to
+  // "resend" with RESEND_API_KEY + EMAIL_FROM to send real verification emails.
+  EMAIL_PROVIDER: z.enum(["resend", "console"]).default("console"),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+
+  // OTP/SMS delivery (used for optional pharmacy SMS fallback notifications).
   SMS_PROVIDER: z.enum(["msg91", "twilio", "console"]).default("console"),
   MSG91_AUTH_KEY: z.string().optional(),
   MSG91_SENDER_ID: z.string().default("PHARML"),

@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { connectDb } from "@/lib/db";
 import { OtpVerification } from "@/models/OtpVerification";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { sendOtpSms } from "@/lib/sms";
+import { sendOtpEmail } from "@/lib/email";
 import {
   OTP_LENGTH,
   OTP_MAX_ATTEMPTS,
@@ -12,10 +12,10 @@ import {
 } from "@/lib/constants";
 
 /**
- * Phone OTP lifecycle (PRD §23): generate → bcrypt-hash → store → send →
- * verify (single-use, expiring, attempt-capped, rate-limited per phone).
- * The plaintext code only ever leaves the server via SMS (or the dev
- * console when SMS_PROVIDER=console).
+ * Email OTP lifecycle: validate email -> generate -> bcrypt-hash -> store ->
+ * send -> verify (single-use, expiring, attempt-capped, rate-limited per email).
+ * The plaintext code only ever leaves the server via email (or the server
+ * terminal when EMAIL_PROVIDER=console).
  */
 
 export class OtpError extends Error {
@@ -28,15 +28,25 @@ export class OtpError extends Error {
   }
 }
 
-/** Issue a fresh OTP for a phone number and deliver it. */
-export async function requestOtp(phone: string): Promise<void> {
-  const normalized = phone.replace(/\D/g, "");
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
 
-  // In-memory burst guard + durable hourly cap in the DB (PRD §16).
-  const burst = checkRateLimit(`otp:${normalized}`, OTP_SEND_RATE_LIMIT, 60 * 60 * 1000);
+/** Issue a fresh OTP for an email address and deliver it. */
+export async function requestOtp(
+  email: string
+): Promise<"resend" | "console"> {
+  const normalized = normalizeEmail(email);
+
+  // In-memory burst guard + durable hourly cap in the DB.
+  const burst = checkRateLimit(
+    `otp:email:${normalized}`,
+    OTP_SEND_RATE_LIMIT,
+    60 * 60 * 1000
+  );
   if (!burst.allowed) {
     throw new OtpError(
-      "Too many OTP requests for this number. Please wait a while before trying again.",
+      "Too many verification codes requested for this email. Please wait a while before trying again.",
       429
     );
   }
@@ -44,19 +54,19 @@ export async function requestOtp(phone: string): Promise<void> {
   await connectDb();
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
   const recentCount = await OtpVerification.countDocuments({
-    phone: normalized,
+    email: normalized,
     createdAt: { $gte: hourAgo },
   });
   if (recentCount >= OTP_SEND_RATE_LIMIT) {
     throw new OtpError(
-      "Too many OTP requests for this number. Please wait a while before trying again.",
+      "Too many verification codes requested for this email. Please wait a while before trying again.",
       429
     );
   }
 
-  // Invalidate any still-live codes for this phone.
+  // Invalidate any still-live codes for this email.
   await OtpVerification.updateMany(
-    { phone: normalized, consumedAt: null },
+    { email: normalized, consumedAt: null },
     { $set: { consumedAt: new Date() } }
   );
 
@@ -66,23 +76,23 @@ export async function requestOtp(phone: string): Promise<void> {
   const codeHash = await bcrypt.hash(code, 10);
 
   await OtpVerification.create({
-    phone: normalized,
+    email: normalized,
     codeHash,
     expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000),
     attempts: 0,
     consumedAt: null,
   });
 
-  await sendOtpSms(normalized, code);
+  return sendOtpEmail(normalized, code);
 }
 
-/** Verify a submitted code. Consumes it atomically on success. */
-export async function verifyOtp(phone: string, code: string): Promise<boolean> {
-  const normalized = phone.replace(/\D/g, "");
+/** Verify a submitted code for an email address. Consumes it atomically on success. */
+export async function verifyOtp(email: string, code: string): Promise<boolean> {
+  const normalized = normalizeEmail(email);
   await connectDb();
 
   const record = await OtpVerification.findOne({
-    phone: normalized,
+    email: normalized,
     consumedAt: null,
     expiresAt: { $gt: new Date() },
   }).sort({ createdAt: -1 });
