@@ -319,6 +319,12 @@ function Stat({
 function OrderCard({ order, onCancel }: { order: OrderDTO; onCancel: () => void }) {
   const expires = new Date(order.reservationExpiresAt);
   const minutesLeft = Math.max(0, Math.floor((expires.getTime() - Date.now()) / 60_000));
+  const expiresLabel =
+    minutesLeft === 0
+      ? "expiring now"
+      : minutesLeft < 60
+        ? `expires in ${minutesLeft} min`
+        : `expires in ${Math.floor(minutesLeft / 60)}h ${minutesLeft % 60}m`;
   return (
     <li className="rounded-2xl border border-primary/30 bg-surface p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
@@ -328,7 +334,7 @@ function OrderCard({ order, onCancel }: { order: OrderDTO; onCancel: () => void 
           </p>
           <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-muted">
             <ClockIcon className="h-3.5 w-3.5" />
-            expires in {minutesLeft} min
+            {expiresLabel}
           </p>
         </div>
         <StatusBadge status="awaiting_pickup" kind="order" />

@@ -244,7 +244,7 @@ export default function PharmacyVerificationPage() {
                     Your documents have been submitted and passed automated consistency checks. Your application is currently in the <strong>Admin Verification Queue</strong>.
                   </p>
                   <div className="mt-3 rounded-lg border border-accent/20 bg-surface p-3 text-xs text-accent">
-                    <strong>🛡️ Gating Policy (PRD §7):</strong> Unverified pharmacies cannot view patient medicine requests or accept broadcasts until administrator approval is granted.
+                    <strong>Gating Policy (PRD §7):</strong> Unverified pharmacies cannot view patient medicine requests or accept broadcasts until administrator approval is granted.
                   </div>
                 </div>
               </div>
@@ -401,7 +401,13 @@ export default function PharmacyVerificationPage() {
               level="Level 3"
               title="Automated Consistency & OCR Checks"
               description="Automated consistency verification: license validity, expiry date check, and account matching."
-              status="complete"
+              status={
+                pharmacy.checks?.some((c) => c.status === "fail")
+                  ? "warning"
+                  : pharmacy.checks && pharmacy.checks.length > 0
+                    ? "complete"
+                    : "current"
+              }
             />
             <PipelineStep
               level="Level 4"
@@ -434,8 +440,8 @@ export default function PharmacyVerificationPage() {
             />
             <BadgeItem
               label="Physical Store Location"
-              detail="GPS Coordinates Verified"
-              verified={true}
+              detail={isVerified ? "GPS Coordinates Verified" : "GPS Submitted"}
+              verified={isVerified}
             />
             <BadgeItem
               label="Phone Verification"

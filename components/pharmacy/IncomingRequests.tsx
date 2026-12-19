@@ -239,7 +239,8 @@ function RequestCard({
   submitting: string | null;
 }) {
   const countdown = usePickupCountdown(request.pickupBy);
-  const urgent = !countdown.past && countdown.label.startsWith("1") === false && parseInt(countdown.label) < 30;
+  const minutesLeft = (new Date(request.pickupBy).getTime() - Date.now()) / 60_000;
+  const urgent = !countdown.past && minutesLeft < 30;
   const answeredCount = request.items.filter((item) => {
     const key = `${request.requestId}:${item.medicineId}`;
     if (request.responseStatus === "sent") {

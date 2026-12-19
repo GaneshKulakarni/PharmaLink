@@ -607,7 +607,7 @@ function PharmacyReviewCard({
                   rel="noreferrer"
                   className="mt-1 inline-block text-[11px] font-bold text-primary hover:underline"
                 >
-                  📄 View License Document ↗
+                  View License Document ↗
                 </a>
               )}
             </div>
@@ -627,7 +627,7 @@ function PharmacyReviewCard({
                   rel="noreferrer"
                   className="mt-1 inline-block text-[11px] font-bold text-primary hover:underline"
                 >
-                  📄 View Pharmacist Certificate ↗
+                  View Pharmacist Certificate ↗
                 </a>
               )}
             </div>

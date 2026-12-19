@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-[#F8FAF9] text-slate-800 font-sans antialiased selection:bg-brand-500 selection:text-white">
+    <div className="min-h-screen bg-sage-50 text-slate-800 font-sans antialiased selection:bg-brand-500 selection:text-white">
       <SiteAnnouncement />
       <MainHeader />
       <main>
@@ -40,17 +40,17 @@ function SiteAnnouncement() {
             LIVE PILOT
           </span>
           <span className="text-slate-200">
-            Neighborhood medicine broadcast active in 42 wards across Metro Central &amp; North.
+            Live pilot with verified local pharmacies in your neighbourhood.
           </span>
         </div>
         <div className="hidden md:flex items-center space-x-4 text-[11px] text-emerald-200/90 font-medium">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            99.4% Pharmacy Response Rate
+            Verified pharmacies only
           </span>
           <span className="text-brand-700">•</span>
           <span className="text-amberAccent-200 bg-brand-900/60 px-2 py-0.5 rounded border border-brand-700/50">
-            Avg. Confirmation: <strong className="text-white font-bold">4.2 mins</strong>
+            Reserve first · <strong className="text-white font-bold">Pay at pickup</strong>
           </span>
         </div>
       </div>
@@ -247,7 +247,7 @@ function HeroSection() {
                         strokeWidth="2"
                       />
                     </svg>
-                    Within 3.5 km
+                    Within your radius
                   </span>
                 </div>
 
@@ -319,7 +319,7 @@ function HeroSection() {
                       <circle cx="12" cy="12" r="2" />
                       <path d="M16.2 7.8a6 6 0 0 1 0 8.4m-8.4-8.4a6 6 0 0 0 0 8.4m11.3-11.3a10 10 0 0 1 0 14.2m-14.2-14.2a10 10 0 0 0 0 14.2" />
                     </svg>
-                    <span>Broadcast to 14 Nearby Chemists</span>
+                    <span>Broadcast my medicine list</span>
                     <svg
                       className="w-4 h-4 text-emerald-300 group-hover:translate-x-1 transition-transform"
                       fill="none"
@@ -462,9 +462,9 @@ function HeroSection() {
                       <span className="w-2 h-2 rounded-full bg-emerald-600" />
                       <span className="absolute inset-0 rounded-full border border-emerald-400 animate-ping opacity-40" />
                     </div>
-                    <span className="text-xs font-bold text-slate-900">Broadcast #PL-89201</span>
+                    <span className="text-xs font-bold text-slate-900">Example broadcast</span>
                     <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                      14 Pinged
+                      Nearby stores pinged
                     </span>
                   </div>
                   <div className="text-xs font-semibold text-slate-500">
@@ -556,11 +556,11 @@ function HeroSection() {
 function MetricBarSection() {
   const metrics = [
     {
-      badge: "Latency",
+      badge: "Speed",
       ping: true,
-      val: "4.2 min",
-      title: "Average response time",
-      sub: "Down from 47 min frantic manual chemist hopping",
+      val: "One broadcast",
+      title: "All nearby stores at once",
+      sub: "No calling store after store — responses come to you",
       bgBlur: "bg-emerald-100/40",
     },
     {
@@ -693,7 +693,7 @@ function HowItWorksSection() {
   ];
 
   return (
-    <section className="py-20 lg:py-28 bg-[#F8FAF9] relative" id="how-it-works">
+    <section className="py-20 lg:py-28 bg-sage-50 relative" id="how-it-works">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="max-w-2xl mb-16">
@@ -751,9 +751,9 @@ function WhyPharmaLinkSection() {
   const cards = [
     {
       gradient: "from-emerald-400 to-teal-400",
-      badge: "180s avg resolution",
+      badge: "One-trip goal",
       title: "Built for urgent moments",
-      desc: "A child has a fever at 9 pm. Calling five pharmacies to hear 'out of stock' five times is not a workflow — PharmaLink fixes that in 180 seconds.",
+      desc: "A child has a fever at 9 pm. Calling five pharmacies to hear 'out of stock' five times is not a workflow — PharmaLink turns that into one broadcast and one trip.",
       icon: (
         <svg className="w-6 h-6 text-brand-800" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="10" />
@@ -842,7 +842,7 @@ function WhyPharmaLinkSection() {
  */
 function ChooseRoleSection() {
   return (
-    <section className="py-20 lg:py-24 bg-[#F8FAF9] border-t border-slate-200/80" id="roles">
+    <section className="py-20 lg:py-24 bg-sage-50 border-t border-slate-200/80" id="roles">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold tracking-widest text-emerald-900 uppercase mb-3">

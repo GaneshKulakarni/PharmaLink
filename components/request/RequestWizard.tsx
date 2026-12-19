@@ -504,8 +504,11 @@ export function RequestWizard() {
         </div>
         {localityMessage ? <p className="mt-2 text-xs text-ink-muted">{localityMessage}</p> : null}
 
-        {/* Quick-jump preset buttons — pan the map to that area */}
-        <div className="mt-5 flex flex-wrap gap-2">
+        {/* Quick-jump preset buttons — pan the map to that area (demo presets) */}
+        <p className="mt-4 text-[11px] text-ink-muted">
+          Demo presets below — or search your locality above / tap the map for your real location.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
           {DEMO_LOCATIONS.map((location) => (
             <button
               key={location.label}

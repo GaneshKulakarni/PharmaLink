@@ -39,6 +39,7 @@ interface ResponseDTO {
   availabilityConfirmedAt: string | null;
   freshUntil: string | null;
   isStale: boolean;
+  matchScore: number;
   items: { medicineId: string; available: boolean; availableQuantity?: number | null }[];
 }
 
@@ -349,7 +350,7 @@ export function LiveMatching({
             Pharmacy responses
           </h2>
           <p className="text-xs text-ink-muted">
-            Sorted by fulfillment, then distance, then reliability
+            Ranked by match score — fulfillment, distance, reliability &amp; response speed
           </p>
         </div>
 
@@ -367,6 +368,10 @@ export function LiveMatching({
                 key={response.pharmacyId}
                 response={response}
                 items={data.items}
+                isBestMatch={
+                  response.status === "sent" &&
+                  responded[0]?.pharmacyId === response.pharmacyId
+                }
                 isHighlighted={
                   data.escalation?.combinedPharmacyIds.includes(
                     response.pharmacyId
@@ -506,6 +511,7 @@ function PickupCodePanel({
 interface ResponseCardProps {
   response: ResponseDTO;
   items: Item[];
+  isBestMatch: boolean;
   isHighlighted: boolean;
   canConfirm: boolean;
   confirming: boolean;
@@ -516,6 +522,7 @@ interface ResponseCardProps {
 function ResponseCard({
   response,
   items,
+  isBestMatch,
   isHighlighted,
   canConfirm,
   confirming,
@@ -584,11 +591,22 @@ function ResponseCard({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {isBestMatch ? (
+            <span className="rounded-full bg-success px-2.5 py-0.5 text-xs font-semibold text-white">
+              Best match
+            </span>
+          ) : null}
           {isHighlighted ? (
             <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
               Split pickup
             </span>
           ) : null}
+          <span
+            className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary"
+            title="Match score combines fulfillment, distance, reliability and response speed"
+          >
+            Match {response.matchScore}
+          </span>
           <ReliabilityBadge
             score={response.reliabilityScore}
             accuracy={response.confirmationAccuracy}

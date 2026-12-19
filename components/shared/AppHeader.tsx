@@ -44,7 +44,7 @@ export function AppHeader({ navItems, userName, role, accent }: AppHeaderProps) 
           : "border-border bg-surface/95"
       }`}
     >
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-3.5">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
         <div className="flex min-w-0 items-center gap-6">
           <Link
             href="/"
@@ -104,6 +104,28 @@ export function AppHeader({ navItems, userName, role, accent }: AppHeaderProps) 
           <SignOutButton inverted={accent} />
         </div>
       </div>
+      {navItems && navItems.length > 0 ? (
+        <nav
+          aria-label="Mobile"
+          className={`flex gap-1 overflow-x-auto px-6 pb-3 sm:hidden ${
+            accent ? "text-primary-foreground" : ""
+          }`}
+        >
+          {navItems.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium ${
+                accent
+                  ? "text-primary-foreground/85 hover:bg-primary-foreground/10"
+                  : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+              }`}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
     </header>
   );
 }

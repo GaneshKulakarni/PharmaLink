@@ -68,7 +68,7 @@ export default async function PatientDashboardPage() {
                 Your dashboard
               </p>
               <h1 className="font-display mt-2 text-3xl font-semibold text-ink sm:text-4xl">
-                Hi, {session?.user?.name?.split(" ")[0] ?? "there"} 👋
+                Hi, {session?.user?.name?.split(" ")[0] ?? "there"}
               </h1>
               <p className="mt-2 max-w-xl text-sm text-ink-muted">
                 Broadcast a medicine list once — every verified pharmacy

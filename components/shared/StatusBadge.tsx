@@ -14,6 +14,7 @@ const ORDER_STYLES: Record<string, StatusStyle> = {
   fulfilled: { label: "Fulfilled", className: "bg-success/10 text-success" },
   no_show: { label: "No-show", className: "bg-ink-muted/10 text-ink-muted" },
   mismatched: { label: "Mismatch", className: "bg-danger/10 text-danger" },
+  cancelled: { label: "Cancelled", className: "bg-danger/10 text-danger" },
 };
 
 const RESPONSE_STYLES: Record<string, StatusStyle> = {
@@ -58,9 +59,13 @@ export function StatusBadge({ status, kind = "request" }: StatusBadgeProps) {
 
   const style = map[status];
   if (!style) {
+    const pretty = status
+      .split("_")
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
     return (
       <span className="inline-flex items-center rounded-full bg-ink-muted/10 px-2.5 py-0.5 text-xs font-medium text-ink-muted">
-        {status}
+        {pretty}
       </span>
     );
   }
