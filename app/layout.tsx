@@ -1,24 +1,23 @@
 import type { Metadata } from "next";
-import { Fraunces, Inter, IBM_Plex_Mono } from "next/font/google";
+import Script from "next/script";
+import { Atkinson_Hyperlegible, IBM_Plex_Mono } from "next/font/google";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from "@/lib/constants";
 import "./globals.css";
 
 /**
- * Fonts are loaded via next/font/google (self-hosted, zero layout shift) —
- * never <link> tags (PRD §14):
- *   display: Fraunces — headings + countdown numerals
- *   body:    Inter    — dense list content (medicine names, addresses)
- *   mono:    IBM Plex Mono — pickup codes + countdown digits
+ * Fonts (next/font/google, self-hosted at build — never <link> tags):
+ *   Atkinson Hyperlegible — body AND headings. Designed by the Braille
+ *     Institute for low-vision and older readers: wide letterforms,
+ *     large x-height, and strongly differentiated glyphs (l/I/1, O/0).
+ *     Chosen following GOV.UK/Maine.gov accessibility guidance to prefer
+ *     clarity-first sans fonts, with Verdana as the CSS fallback.
+ *   IBM Plex Mono — pickup codes + countdown digits only.
  */
-const fraunces = Fraunces({
+const atkinson = Atkinson_Hyperlegible({
   subsets: ["latin"],
-  variable: "--font-fraunces",
-  display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["400", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-atkinson",
   display: "swap",
 });
 
@@ -47,15 +46,28 @@ export const viewport = {
   ],
 };
 
+/**
+ * Pre-hydration theme init (no FOUC): apply the stored choice, else the
+ * OS preference, by toggling `.dark` on <html> before first paint.
+ */
+const themeInitScript = `
+(function(){try{var t=window.localStorage.getItem('pharmalink-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <Script id="theme-init" strategy="beforeInteractive">
+          {themeInitScript}
+        </Script>
+      </head>
       <body
-        className={`${fraunces.variable} ${inter.variable} ${plexMono.variable} font-sans antialiased`}
+        className={`${atkinson.variable} ${plexMono.variable} font-sans antialiased`}
       >
         {children}
       </body>

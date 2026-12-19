@@ -4,10 +4,11 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-sage-50 text-slate-800 font-sans antialiased selection:bg-brand-500 selection:text-white">
+    <div className="min-h-screen bg-sage-50 text-slate-800 font-sans antialiased selection:bg-brand-500 selection:text-white dark:bg-slate-950 dark:text-slate-100">
       <SiteAnnouncement />
       <MainHeader />
       <main>
@@ -93,7 +94,7 @@ function MainHeader() {
         </Link>
 
         {/* Desktop Nav Links */}
-        <div className="hidden md:flex items-center space-x-8 text-sm font-medium text-slate-600">
+        <div className="hidden md:flex items-center space-x-8 text-sm font-medium text-slate-600 dark:text-slate-300">
           <a className="hover:text-brand-900 transition-colors" href="#how-it-works">
             How it works
           </a>
@@ -110,6 +111,7 @@ function MainHeader() {
 
         {/* Action CTAs */}
         <div className="flex items-center space-x-3 sm:space-x-4">
+          <ThemeToggle />
           <Link
             className="hidden sm:inline-flex text-xs font-semibold text-slate-700 hover:text-brand-900 px-3 py-2 rounded-xl hover:bg-emerald-50/80 border border-transparent hover:border-brand-200 transition"
             href="/login?role=pharmacy"
@@ -173,7 +175,7 @@ function HeroSection() {
   };
 
   return (
-    <section className="relative pt-12 pb-20 lg:pt-16 lg:pb-28 overflow-hidden bg-gradient-to-b from-white via-[#F2F8F5] to-white">
+    <section className="relative pt-12 pb-20 lg:pt-16 lg:pb-28 overflow-hidden bg-gradient-to-b from-white via-[#F2F8F5] to-white dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
       {/* Luminous Aurora Gradients Background */}
       <div className="absolute top-10 left-1/4 w-[500px] h-[500px] bg-emerald-300/15 rounded-full filter blur-[120px] pointer-events-none -z-10" />
       <div className="absolute top-40 right-10 w-[420px] h-[420px] bg-teal-200/20 rounded-full filter blur-[100px] pointer-events-none -z-10" />
@@ -198,7 +200,7 @@ function HeroSection() {
             </div>
 
             {/* Headline */}
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl text-brand-950 font-editorial leading-[1.08] tracking-tight">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl text-brand-950 font-editorial leading-[1.08] tracking-tight dark:text-white">
               Stop store-hopping.
               <br />
               <span className="italic font-normal bg-gradient-to-r from-brand-800 via-emerald-700 to-teal-700 bg-clip-text text-transparent">
@@ -208,7 +210,7 @@ function HeroSection() {
             </h1>
 
             {/* Subtitle */}
-            <p className="text-slate-600 text-base sm:text-lg max-w-xl font-normal leading-relaxed">
+            <p className="text-slate-600 text-base sm:text-lg max-w-xl font-normal leading-relaxed dark:text-slate-300">
               PharmaLink broadcasts your medicine list to every verified licensed chemist around you at once, gets live availability confirmations back, and reserves your pickup — no more frantic phone calls, no more stock-outs.
             </p>
 
@@ -590,7 +592,7 @@ function MetricBarSection() {
   ];
 
   return (
-    <section className="border-y border-emerald-100 bg-gradient-to-b from-white to-emerald-50/40 py-12">
+    <section className="border-y border-emerald-100 bg-gradient-to-b from-white to-emerald-50/40 py-12 dark:border-slate-800 dark:from-slate-950 dark:to-slate-900">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 lg:gap-12">
           {metrics.map((m) => (
@@ -693,17 +695,17 @@ function HowItWorksSection() {
   ];
 
   return (
-    <section className="py-20 lg:py-28 bg-sage-50 relative" id="how-it-works">
+    <section className="py-20 lg:py-28 bg-sage-50 relative dark:bg-slate-950" id="how-it-works">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="max-w-2xl mb-16">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold tracking-widest text-emerald-900 uppercase mb-3">
             Simple 3-Step Process
           </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-4">
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-4 dark:text-white">
             One broadcast. Many confirmations. One short trip.
           </h2>
-          <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+          <p className="text-slate-600 text-sm sm:text-base leading-relaxed dark:text-slate-300">
             Find your medicines at the nearest pharmacy in real time. Designed around the way neighbourhood pharmacies actually work — call once, check shelf, hand over the package.
           </p>
         </div>
@@ -796,13 +798,13 @@ function WhyPharmaLinkSection() {
   ];
 
   return (
-    <section className="py-20 bg-white border-t border-slate-200/70" id="why-local">
+    <section className="py-20 bg-white border-t border-slate-200/70 dark:bg-slate-900 dark:border-slate-800" id="why-local">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mb-14">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold tracking-widest text-emerald-900 uppercase mb-3">
             Why PharmaLink
           </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-3">
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-3 dark:text-white">
             Designed for a single neighbourhood, not a continent.
           </h2>
           <p className="text-slate-600 text-sm sm:text-base">
@@ -842,13 +844,13 @@ function WhyPharmaLinkSection() {
  */
 function ChooseRoleSection() {
   return (
-    <section className="py-20 lg:py-24 bg-sage-50 border-t border-slate-200/80" id="roles">
+    <section className="py-20 lg:py-24 bg-sage-50 border-t border-slate-200/80 dark:bg-slate-950 dark:border-slate-800" id="roles">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200 text-xs font-bold tracking-widest text-emerald-900 uppercase mb-3">
             Choose your role
           </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-3">
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-editorial text-brand-950 tracking-tight mb-3 dark:text-white">
             Three ways to use PharmaLink.
           </h2>
           <p className="text-slate-600 text-sm sm:text-base">

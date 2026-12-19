@@ -62,10 +62,12 @@ const config: Config = {
         DEFAULT: "0.5rem",
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', "var(--font-inter)", "system-ui", "sans-serif"],
-        display: ['"Instrument Serif"', "var(--font-fraunces)", "serif"],
-        serif: ['"Instrument Serif"', "Georgia", "serif"],
-        editorial: ['"Instrument Serif"', "Georgia", "serif"],
+        // Atkinson Hyperlegible everywhere (body + headings): purpose-built
+        // for low-vision/older readers. Verdana fallback per gov guidance.
+        sans: ['"Atkinson Hyperlegible"', "var(--font-atkinson)", "Verdana", "system-ui", "sans-serif"],
+        display: ['"Atkinson Hyperlegible"', "var(--font-atkinson)", "Verdana", "system-ui", "sans-serif"],
+        serif: ['"Atkinson Hyperlegible"', "var(--font-atkinson)", "Verdana", "system-ui", "sans-serif"],
+        editorial: ['"Atkinson Hyperlegible"', "var(--font-atkinson)", "Verdana", "system-ui", "sans-serif"],
         mono: ["var(--font-plex-mono)", "monospace"],
       },
       animation: {

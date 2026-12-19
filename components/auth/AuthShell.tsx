@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { APP_NAME } from "@/lib/constants";
 import { LogoMark } from "@/components/icons";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 interface AuthShellProps {
   title: string;
@@ -18,6 +19,9 @@ interface AuthShellProps {
 export function AuthShell({ title, subtitle, children, badge }: AuthShellProps) {
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-muted/40 px-4 py-12">
+      <div className="absolute top-4 right-4 z-10">
+        <ThemeToggle />
+      </div>
       {/* Decorative backdrop */}
       <div
         aria-hidden="true"
