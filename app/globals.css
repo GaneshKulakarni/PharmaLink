@@ -96,6 +96,23 @@
   box-shadow: 0 25px 70px -18px rgba(6, 78, 59, 0.35);
 }
 
+/* Glassmorphism navigation (shared by landing + in-app headers). */
+.glass-nav {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(245, 250, 248, 0.55));
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 8px 32px rgba(20, 38, 31, 0.08);
+}
+
+.glass-nav-accent {
+  background: linear-gradient(135deg, rgba(29, 111, 92, 0.88), rgba(23, 92, 76, 0.82));
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 32px rgba(20, 38, 31, 0.18);
+}
+
 /* Reduced motion (PRD §24/§27): honour the OS setting for all animation. */
 @media (prefers-reduced-motion: reduce) {
   *,

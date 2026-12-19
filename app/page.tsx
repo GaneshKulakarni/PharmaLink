@@ -63,7 +63,7 @@ function SiteAnnouncement() {
  */
 function MainHeader() {
   return (
-    <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-xl border-b border-slate-200/70 transition-all shadow-sm shadow-slate-100/60">
+    <header className="glass-nav sticky top-0 z-50 transition-all">
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {/* Brand Logo */}
         <Link className="flex items-center space-x-3 group focus:outline-none" href="/">

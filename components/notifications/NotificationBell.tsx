@@ -82,7 +82,7 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={data && data.unreadCount > 0 ? `${data.unreadCount} unread notifications` : "Notifications"}
-        className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition hover:text-ink"
+        className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/50 bg-surface/60 text-ink-muted backdrop-blur-md transition hover:text-ink"
       >
         <BellIcon className="h-5 w-5" />
         {data && data.unreadCount > 0 ? (

@@ -38,10 +38,8 @@ const ROLE_TONE: Record<UserRole, string> = {
 export function AppHeader({ navItems, userName, role, accent }: AppHeaderProps) {
   return (
     <header
-      className={`sticky top-0 z-20 border-b backdrop-blur supports-[backdrop-filter]:bg-surface/90 ${
-        accent
-          ? "border-primary/30 bg-primary text-primary-foreground"
-          : "border-border bg-surface/95"
+      className={`sticky top-0 z-20 ${
+        accent ? "glass-nav-accent text-primary-foreground" : "glass-nav"
       }`}
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
