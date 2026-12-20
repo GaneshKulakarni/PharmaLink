@@ -27,6 +27,7 @@ export type AccountIdentityStatus =
 export interface IInventoryItem {
   medicineId: Types.ObjectId; // ref medicines
   inStock: boolean;
+  quantity?: number;
   lastUpdated: Date;
 }
 
@@ -122,6 +123,7 @@ const pharmacySchema = new Schema<IPharmacy>(
           required: true,
         },
         inStock: { type: Boolean, default: false },
+        quantity: { type: Number, default: 0, min: 0 },
         lastUpdated: { type: Date, default: Date.now },
       },
     ],

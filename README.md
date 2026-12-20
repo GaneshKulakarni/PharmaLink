@@ -1,114 +1,146 @@
 # PharmaLink
 
-Real-time local medicine availability & reservation platform — broadcast your
-medicine list to every pharmacy around you at once, watch live availability
-responses come in, and confirm one store for pickup. (Previously code-named
-"MedNear" — see [`PRD-PharmaLink.md`](../PRD-PharmaLink.md) at the repo root.)
+Real-time local medicine availability and counter-pickup reservation network connecting **patients**, **verified neighbourhood pharmacies**, and **platform administrators**. Patients broadcast a medicine list to nearby pharmacies at once, watch stock responses arrive in real time, and lock one store with a private pickup code — paying printed retail MRP at the counter.
 
-## Stack
+---
 
-- **Next.js 14 (App Router) + TypeScript** — server components for fast initial renders
-- **Tailwind CSS** — design tokens defined once in `app/globals.css` (no raw hex in components)
-- **MongoDB + Mongoose 8** — document-shaped data, native geospatial (`2dsphere`) radius queries
-- **NextAuth.js v4** — phone + OTP (SMS) Credentials provider, role-gated middleware
-- **Zod** — request validation at every API boundary
+## Implemented Features
 
-## Current status
+### Patient Workflow
+- **Email OTP Sign-In & 2-Hour Rolling Session:** Passwordless 6-digit email verification with persistent 2-hour sessions.
+- **Multi-Item Medicine Request Wizard (`/dashboard/new`):** Searchable medicine catalog, per-item quantities, pickup deadline, broadcast radius (`1–10 km`), and conditional prescription upload (`JPG`, `JPEG`, `PNG`, `WebP`, `PDF`, max 5 MB, up to 5 files) stored privately.
+- **5 km Virtual City Prototype + Real Map (`/dashboard/new`, `/dashboard/requests/[id]`):** Interactive 5 km SVG city populated with 14 seeded simulated pharmacies that auto-respond deterministically (`2.5s–10.5s`) for end-to-end testing, alongside a **Real Map** (`Leaflet` + OpenStreetMap locality/pincode geocoding) tab.
+- **Live Matching & Optimistic Reservation:** Polls every 3s, ranks responding stores by fulfillment %, distance, and reliability score, and atomically locks one store with a private 5-digit pickup code while releasing other stores.
+- **Availability Watches & Repeat Requests (`/dashboard`):** Watch out-of-stock medicine lists for restocks within your radius and re-broadcast past requests in one click (`?repeat=<requestId>`).
+- **Order Controls & Notifications (`/notifications`):** In-app notification bell & feed, Web Push (VAPID, config-gated), transactional emails, patient cancellation, and counter mismatch reporting.
 
-**All PRD phases (1–10) are implemented** — see the phase checklist in
-[`PRD_extracted.txt`](./PRD_extracted.txt) §28 for the original plan:
+### Pharmacy Owner Workflow
+- **Store Onboarding & Settings (`/pharmacy/registration`, `/pharmacy/settings`):** Interactive Virtual City / Real Map picker with automatic street-address fill from map coordinates, operating hours (including 24×7 toggle), and owner contact details. *(File uploads for signboard, drug license scan, and pharmacist certificate are currently disabled in the onboarding UI for prototype testing.)*
+- **Verification Pipeline (`/pharmacy/verification`):** Automated field consistency checks, admin review status tracking, and document/field resubmission when more info is requested.
+- **Saved Inventory (`/pharmacy/inventory`):** Adjust stock quantities (`−` / `+` or direct count), add new medicines directly to store stock, remove untracked items, and toggle in-stock pre-checks for incoming requests.
+- **Incoming Queue & Rx Viewer (`/pharmacy`):** Live 4s queue with per-item availability toggles, partial-quantity support, countdown timers, and an authenticated modal viewer for patient-uploaded prescriptions (`Image` & `PDF`).
+- **Active Pickups & Reliability Dashboard (`/pharmacy/orders`):** Pickup code verification, fulfill/mismatch/no-show actions, store cancellation, reliability score breakdown, and searchable order history.
 
-| Phase | Status |
-|---|---|
-| 1 Foundation | ✅ Next.js/TS/Tailwind/Mongo, real phone OTP (hashed, expiring, rate-limited), roles + middleware |
-| 2 Medicine + patient request | ✅ Catalog + search, multi-item request, radius/deadline, prescription gate with **private** uploads |
-| 3 Pharmacy registration & verification | ✅ Documents, automated consistency checks (expiry, duplicates, identity flags), admin queue, audit log, re-verify, resubmission loop |
-| 4 Pharmacy availability | ✅ Dashboard, saved inventory with pre-checks, item-level response incl. **partial quantities**, availability timestamp |
-| 5 Realtime matching | ✅ Live updates (polling), weighted ranking, optimistic-lock reservation claim, radius escalation + split-pickup hint |
-| 6 Reservation | ✅ Lock + release others, pickup code, fulfil/mismatch/no-show, expiry cron, patient cancel & mismatch report, pharmacy cancel |
-| 7 Notifications | ✅ In-app centre (bell + page), Web Push (VAPID), SMS fallback + SMS reply parsing (`1/2/3`) |
-| 8 Reliability + analytics | ✅ Reliability score/accuracy/response-time, admin pilot-metrics dashboard |
-| 9 Maps + UX polish | ✅ Leaflet map picker, locality/pincode geocode search, directions links, availability freshness, reduced-motion |
-| 10 Demo/pilot | ✅ `npm run db:seed:demo` — 6 verified pharmacies + patient + admin in Kukatpally |
+### Admin Workflow (`/admin`)
+- **Verification Queue:** Approve, re-verify, request more info, reject, or suspend pharmacies with full audit logs and transactional email notifications.
+- **Network Analytics & Store Drill-Down:** Interactive status breakdown, fulfillment gauge, average response metrics, search/sort/pagination, and per-pharmacy order history modal.
+- **Medicine Catalog Manager:** Add, edit, and manage medicines in the master catalog.
+- **Email Delivery Status Bar:** Live provider check and admin test-email tool (`console`, Gmail `smtp`, or `resend`).
 
-**Config-gated integrations** (code complete, needs your keys in `.env.local`):
-real SMS delivery (`SMS_PROVIDER=msg91|twilio`), Web Push (`npx web-push generate-vapid-keys`),
-and OCR text extraction (needs an OCR provider — the §7.3 consistency checks run on submitted fields meanwhile).
+---
 
-## Getting started
+## Tech Stack
+
+- **Framework:** Next.js 14 (App Router) + TypeScript + React 18
+- **Styling:** Tailwind CSS v3 with light & dark botanical design tokens (`app/globals.css`)
+- **Database:** MongoDB + Mongoose 8 (`2dsphere` geospatial indexes)
+- **Auth:** NextAuth.js v4 (Credentials provider with Email OTP + optional dev `ADMIN_STATIC_OTP`)
+- **Validation:** Zod
+- **Email:** `nodemailer` (Gmail/custom SMTP) & Resend REST API
+- **Maps:** Custom 5 km Virtual City SVG map + `leaflet` / `react-leaflet` + OpenStreetMap Nominatim proxy
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Node.js 18+ and npm
+- Running MongoDB instance (local `mongodb://localhost:27017/pharmalink` or MongoDB Atlas)
+
+### Installation
 
 ```bash
-npm install
-cp .env.example .env.local   # fill MONGODB_URI + NEXTAUTH_SECRET
-npm run db:seed              # seed the medicine master catalog
-npm run dev                  # http://localhost:3000
+npm install --legacy-peer-deps
 ```
 
-In local dev (`SMS_PROVIDER=console`), OTPs are printed to the server console
-(`[SMS:console] to +91…: Your PharmaLink verification code is …`) instead of
-being sent via SMS — the full auth flow works without paid APIs. Seeded demo
-accounts: patient `9999900000`, pharmacies `9999900001`–`9999900006`, admin
-`9999900099` (run `npm run db:seed:demo` first). Admin accounts are never
-self-registered from the login form — only seeded/provisioned out-of-band.
+*(Note: `--legacy-peer-deps` is required because `react-leaflet@5` declares a React 19 peer dependency while this project runs React 18.)*
 
-## Project layout
+### Environment Setup
 
+Copy `.env.example` to `.env.local` and configure the required variables:
+
+```bash
+cp .env.example .env.local
 ```
-app/                App Router pages + /api/* route handlers (incl. notifications,
-                    push, sms/inbound, geocode, files, admin/stats)
-components/         UI components (request wizard, live matching, pharmacy,
-                    notifications bell, shared)
-lib/                db, auth, env, otp, sms, push, notifications, rate-limit,
-                    constants, validation, matching, reservation, reliability,
-                    escalation, maintenance, geospatial, verification-checks, upload
-models/             Mongoose models (User, Pharmacy, Medicine, Request,
-                    Response, Order, OtpVerification, Notification, PushSubscription,
-                    VerificationAudit)
-scripts/            seed-medicines.ts (catalog), seed-demo.ts (pilot seed), run-cron.ts
-types/              shared DTO types (wire contracts, mirror the models)
-middleware.ts       role-based route gate (/pharmacy/*, /admin/*, /dashboard, /notifications)
-private-uploads/    prescription/document files (gitignored, served only via /api/files)
+
+Minimum required in `.env.local`:
+- `MONGODB_URI` — MongoDB connection string
+- `NEXTAUTH_SECRET` — random secret (`openssl rand -base64 32`)
+- `NEXTAUTH_URL` — `http://localhost:3000` for local dev
+
+Email delivery options (`EMAIL_PROVIDER`):
+- `console` *(default)* — prints verification codes and email previews to the server terminal.
+- `smtp` — sends real emails to any inbox using Gmail SMTP + a 16-character Google App Password (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`).
+- `resend` — sends via Resend REST API (`RESEND_API_KEY`, `EMAIL_FROM`; requires a verified domain to email addresses other than your Resend account email).
+
+Optional local demo setting:
+- `ADMIN_STATIC_OTP` — 6-digit static passcode for existing `admin` accounts only (leave unset in production).
+
+### Seed Data & Run
+
+```bash
+npm run db:seed        # Seed the master medicine catalog
+npm run db:seed:demo   # Seed demo patient, admin, and 14 virtual-city pharmacies
+npm run dev            # Start at http://localhost:3000
 ```
+
+Seeded demo accounts (after `npm run db:seed:demo`):
+- **Patient:** `patient.demo@pharmalink.local`
+- **Admin:** `admin.demo@pharmalink.local` *(authenticates with `ADMIN_STATIC_OTP` when set in `.env.local`, otherwise via email OTP)*
+- **Simulated Pharmacies:** `sim.01@pharmalink.local` – `sim.14@pharmalink.local`
+
+---
+
+## Project Structure
+
+```text
+app/                App Router pages (/dashboard, /pharmacy, /admin, /login, /notifications)
+                    and /api/* route handlers
+components/         UI components (admin, auth, notifications, patient, pharmacy, request, shared)
+hooks/              Client hooks (theme, etc.)
+lib/                Core services (auth, db, email, env, escalation, geospatial, maintenance,
+                    matching, notifications, otp, pharmacy, push, rate-limit, reliability,
+                    requests, reservation, simulator, sms, upload, validation,
+                    verification-checks, virtual-city, watches)
+models/             Mongoose schemas (AvailabilityWatch, Medicine, Notification, Order,
+                    OtpVerification, Pharmacy, PushSubscription, Request, Response,
+                    User, VerificationAudit)
+public/             Static assets & service worker (sw.js)
+scripts/            seed-medicines.ts, seed-demo.ts, run-cron.ts
+types/              Shared TypeScript DTOs
+middleware.ts       Role-based route protection (/pharmacy/*, /admin/*, /dashboard, /notifications)
+private-uploads/    Gitignored local upload storage served only via /api/files/[...path]
+```
+
+---
 
 ## Scripts
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | local dev server |
-| `npm run build` / `npm run start` | production build / serve |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | TypeScript type-check (CI-friendly) |
-| `npm run db:seed` | seed / refresh the medicine master catalog |
-| `npm run db:seed:demo` | seed demo patient, admin + 6 verified pharmacies (Kukatpally) |
-| `npm run cron` | run expiry/escalation/reliability maintenance once |
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start Next.js development server |
+| `npm run build` | Build production bundle |
+| `npm run start` | Serve production build |
+| `npm run lint` | Run ESLint (`next lint`) |
+| `npm run typecheck` | Run TypeScript check (`tsc --noEmit`) |
+| `npm run db:seed` | Seed / refresh the medicine master catalog |
+| `npm run db:seed:demo` | Seed demo patient, admin, and 14 simulated virtual-city pharmacies |
+| `npm run cron` | Run expiry, escalation, reliability, and watch maintenance once |
 
-## Security notes
+---
 
-- OTPs are bcrypt-hashed, single-use (atomic consume), TTL-expired (10 min), attempt-capped and rate-limited per phone; new accounts can never self-register as admin.
-- `NEXTAUTH_SECRET` signs the JWT; roles are read from the signed session, never client input. Every sensitive API re-checks the role server-side.
-- Prescription/document uploads live in `private-uploads/` (outside `public/`) and are served only through the authenticated `/api/files/...` route: owner, admins, and (for prescriptions) pharmacies the request was broadcast to.
-- Request creation, pharmacy responses and OTP sends are rate-limited; patients are capped at 5 concurrent live requests.
-- Phone numbers are never shown to the opposite party; patients and pharmacies only see each other's public store/patient-facing data.
-- The SMS inbound webhook (`/api/sms/inbound`) is guarded by `SMS_WEBHOOK_SECRET` when configured; cron routes by `CRON_SECRET`.
+## Security Notes
 
-## Known trade-offs / future work
+- **OTP & Session Auth:** Email OTPs are `bcrypt`-hashed, single-use (atomic consume), 10-minute TTL, attempt-capped, and rate-limited. Admin accounts cannot self-register from `/login`. Roles are read from signed NextAuth JWTs and re-checked in every API route.
+- **Private Uploads:** Prescription and verification files live in `private-uploads/` outside `public/` and are served only through `/api/files/[...path]` to the file owner, admins, or pharmacies that received the broadcast request.
+- **Endpoint Guards:** Request creation, responses, and OTP sends are rate-limited; patients are capped at 5 concurrent live requests; cron routes and `/api/sms/inbound` check `CRON_SECRET` and `SMS_WEBHOOK_SECRET` when configured.
 
-- **Next.js 14 pin:** `npm audit` reports high-severity advisories affecting
-  Next.js `< 16.2.x` (self-hosted RSC DoS, image optimizer cache, etc.).
-  Pinned to 14 per the PRD for a college project; upgrade to the latest
-  Next.js **before any public deployment**. The upgrade path is contained —
-  pages, routes, and models are isolated from framework internals.
-- **In-memory rate limiter** — fine for a single warm instance; swap for a
-  Redis-backed implementation (`lib/rate-limit-redis.ts`) when scaling.
-- **Realtime** — implemented as authenticated polling (3s patient matching,
-  4s pharmacy queue, 15s notifications). Works on any serverless host; swap
-  for Pusher/Ably channels (same API payloads) if sub-second push is needed.
-- **SMS delivery / Web Push** — code-complete; needs provider keys
-  (`SMS_PROVIDER=msg91|twilio`, VAPID keys) in `.env.local`. With
-  `SMS_PROVIDER=console` everything is logged to the server console for demos.
-- **OCR extraction** — §7.3 automated checks run on submitted fields +
-  document presence; true OCR text extraction needs an OCR provider key.
+---
 
-## Docs
+## Current Prototype Scope & Trade-offs
 
-- [`PRD-PharmaLink.md`](../PRD-PharmaLink.md) — full product requirements (schema, API design, realtime events, notifications strategy, build roadmap).
+- **Onboarding File Uploads:** Signboard photo, drug license scan, and pharmacist certificate file inputs are disabled on `/pharmacy/registration` during prototype testing; automated consistency checks run on submitted text/date fields without OCR.
+- **Realtime Updates:** Implemented with authenticated polling (3s patient matching, 4s pharmacy queue, 15s notifications) rather than WebSockets/Pusher.
+- **Infrastructure Defaults:** Rate limiting is in-memory (single instance) and uploads are stored on local disk (`private-uploads/`) rather than Redis / cloud object storage (S3/R2).
+- **Config-Gated Channels:** Web Push (`VAPID_*`) and SMS (`SMS_PROVIDER=msg91|twilio`) are wired in code and default to disabled/console until provider credentials are supplied.
+- **Production Hardening:** Remove `ADMIN_STATIC_OTP`, verify a custom sending domain, and evaluate upgrading Next.js before public deployment.
