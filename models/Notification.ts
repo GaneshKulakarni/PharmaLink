@@ -4,7 +4,7 @@ export interface INotification {
   userId: Types.ObjectId; // ref users — the recipient
   title: string;
   body: string;
-  type: "request_incoming" | "response_new" | "order_confirmed" | "order_fulfilled" | "escalation" | "reminder" | "system";
+  type: "request_incoming" | "response_new" | "order_confirmed" | "order_fulfilled" | "escalation" | "reminder" | "availability_watch" | "system";
   read: boolean;
   metadata?: Record<string, unknown>;
   createdAt: Date;
@@ -29,6 +29,7 @@ const notificationSchema = new Schema<INotification>(
         "order_fulfilled",
         "escalation",
         "reminder",
+        "availability_watch",
         "system",
       ],
       required: true,

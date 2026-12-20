@@ -55,7 +55,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<UserRole>("patient");
   const [otp, setOtp] = useState("");
-  const [delivery, setDelivery] = useState<"resend" | "console" | null>(null);
+  const [delivery, setDelivery] = useState<"resend" | "console" | "admin_pin" | null>(null);
   const [loading, setLoading] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -91,13 +91,13 @@ export default function LoginPage() {
     if (!res.ok) {
       return {
         ok: false,
-        delivery: null as "resend" | "console" | null,
+        delivery: null as "resend" | "console" | "admin_pin" | null,
         error: body?.error ?? "Could not send the verification code. Please try again.",
       };
     }
     return {
       ok: true,
-      delivery: (body?.data?.delivery as "resend" | "console" | undefined) ?? null,
+      delivery: (body?.data?.delivery as "resend" | "console" | "admin_pin" | undefined) ?? null,
       error: null,
     };
   };
@@ -218,11 +218,13 @@ export default function LoginPage() {
   return (
     <AuthShell
       badge="Email Verification"
-      title={step === "email" ? "Sign in or create account" : "Verify your email"}
+      title={step === "email" ? "Sign in or create account" : delivery === "admin_pin" ? "Enter admin passcode" : "Verify your email"}
       subtitle={
         step === "email"
           ? "Enter your valid email address to receive a one-time 6-digit code. New accounts are created automatically after verification."
-          : `We sent a 6-digit verification code to ${email}.`
+          : delivery === "admin_pin"
+            ? `Enter your assigned 6-digit admin passcode for ${email}.`
+            : `We sent a 6-digit verification code to ${email}.`
       }
     >
       {/* Compact 2-Step Progress Indicator */}
@@ -409,12 +411,18 @@ export default function LoginPage() {
           <div className="rounded-2xl border border-primary/25 bg-primary/10 p-3.5 text-xs">
             <p className="flex items-center gap-1.5 font-bold text-primary">
               <ShieldCheckIcon className="h-4 w-4" />
-              {delivery === "console"
-                ? "Code generated (dev console mode)"
-                : "Verification code sent to your inbox"}
+              {delivery === "admin_pin"
+                ? "Admin passcode required"
+                : delivery === "console"
+                  ? "Code generated (dev console mode)"
+                  : "Verification code sent to your inbox"}
             </p>
             <p className="mt-1 leading-relaxed text-ink-muted">
-              {delivery === "console" ? (
+              {delivery === "admin_pin" ? (
+                <>
+                  No email was sent for this admin profile. Enter your fixed 6-digit admin passcode to continue.
+                </>
+              ) : delivery === "console" ? (
                 <>
                   Email delivery is in local mode (
                   <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-ink">
@@ -509,14 +517,16 @@ export default function LoginPage() {
               >
                 ← Back to details
               </button>
-              <button
-                type="button"
-                disabled={resendCooldown > 0 || sendingOtp}
-                onClick={handleResendOtp}
-                className="font-bold text-primary transition hover:underline disabled:cursor-not-allowed disabled:text-ink-muted disabled:no-underline"
-              >
-                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
-              </button>
+              {delivery !== "admin_pin" ? (
+                <button
+                  type="button"
+                  disabled={resendCooldown > 0 || sendingOtp}
+                  onClick={handleResendOtp}
+                  className="font-bold text-primary transition hover:underline disabled:cursor-not-allowed disabled:text-ink-muted disabled:no-underline"
+                >
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+                </button>
+              ) : null}
             </div>
           </div>
         </form>

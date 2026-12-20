@@ -26,6 +26,14 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
 
+  // Optional 6-digit static passcode for existing admin accounts ONLY (never
+  // hardcoded in source — set in .env.local for demo/local testing; leave unset
+  // in production to require email OTP for admins too).
+  ADMIN_STATIC_OTP: z
+    .string()
+    .regex(/^\d{6}$/, "ADMIN_STATIC_OTP must be exactly 6 digits")
+    .optional(),
+
   // OTP/SMS delivery (used for optional pharmacy SMS fallback notifications).
   SMS_PROVIDER: z.enum(["msg91", "twilio", "console"]).default("console"),
   MSG91_AUTH_KEY: z.string().optional(),

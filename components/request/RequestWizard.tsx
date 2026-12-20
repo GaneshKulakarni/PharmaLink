@@ -57,13 +57,27 @@ function formatPickupTime(minutes: number): string {
   });
 }
 
-export function RequestWizard() {
+export interface RepeatRequestPreset {
+  sourceRequestId: string;
+  items: WizardItem[];
+  radiusKm: number;
+  lat: number;
+  lng: number;
+}
+
+export function RequestWizard({
+  initialRepeat = null,
+}: {
+  initialRepeat?: RepeatRequestPreset | null;
+}) {
   // Portal requires the DOM — only render after mount.
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
   const router = useRouter();
-  const [items, setItems] = useState<WizardItem[]>([]);
-  const [radiusKm, setRadiusKm] = useState<number>(DEFAULT_RADIUS_KM);
+  const [items, setItems] = useState<WizardItem[]>(initialRepeat?.items ?? []);
+  const [radiusKm, setRadiusKm] = useState<number>(
+    initialRepeat?.radiusKm ?? DEFAULT_RADIUS_KM
+  );
   const [pickupMinutes, setPickupMinutes] = useState<number>(180);
   const [useCustomTime, setUseCustomTime] = useState(false);
   // Custom time: stored as "HH:MM" string for the time input
@@ -85,8 +99,12 @@ export function RequestWizard() {
   const effectivePickupMinutes = useCustomTime
     ? customTimeToMinutes(customTime)
     : pickupMinutes;
-  const [lat, setLat] = useState<number>(VIRTUAL_CITY_CENTER.lat);
-  const [lng, setLng] = useState<number>(VIRTUAL_CITY_CENTER.lng);
+  const [lat, setLat] = useState<number>(
+    initialRepeat?.lat ?? VIRTUAL_CITY_CENTER.lat
+  );
+  const [lng, setLng] = useState<number>(
+    initialRepeat?.lng ?? VIRTUAL_CITY_CENTER.lng
+  );
   const [mapMode, setMapMode] = useState<"virtual" | "real">("virtual");
   const [localityQuery, setLocalityQuery] = useState("");
   const [geocodingLocality, setGeocodingLocality] = useState(false);
@@ -242,6 +260,19 @@ export function RequestWizard() {
 
   return (
     <div className="space-y-8">
+      {initialRepeat ? (
+        <div className="rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3 text-xs text-ink">
+          <p className="font-bold text-primary">
+            Pre-filled from your previous request ({initialRepeat.items.length} medicine
+            {initialRepeat.items.length === 1 ? "" : "s"}, {initialRepeat.radiusKm} km radius)
+          </p>
+          <p className="mt-0.5 text-ink-muted">
+            Adjust quantities if needed, pick a fresh pickup deadline
+            {rxItems.length > 0 ? ", and re-upload your prescription before broadcasting." : "."}
+          </p>
+        </div>
+      ) : null}
+
       {/* Stepper */}
       <ol className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3 text-xs">
         {steps.map((step, index) => {

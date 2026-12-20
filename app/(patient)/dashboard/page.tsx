@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/shared/AppHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
+import { AvailabilityWatches } from "@/components/patient/AvailabilityWatches";
 import { getPatientRequests } from "@/lib/requests";
 import { PlusIcon, SparkIcon, BroadcastIcon, CheckSealIcon, ClockIcon } from "@/components/icons";
 
@@ -125,6 +126,8 @@ export default async function PatientDashboardPage() {
       </section>
 
       <section className="mx-auto max-w-5xl px-5 pb-20 sm:px-6">
+        <AvailabilityWatches />
+
         {live.length > 0 ? (
           <div className="mb-10">
             <h2 className="font-display flex items-center gap-2.5 text-lg font-bold text-ink">
@@ -219,8 +222,7 @@ function RequestCard({ request, live }: RequestCardProps) {
 
   return (
     <li>
-      <Link
-        href={`/dashboard/requests/${request._id.toString()}`}
+      <div
         className={`group relative flex h-full flex-col justify-between overflow-hidden rounded-3xl border bg-surface/95 p-5 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg ${
           live
             ? "border-accent/45 hover:border-accent hover:shadow-accent/10"
@@ -230,9 +232,9 @@ function RequestCard({ request, live }: RequestCardProps) {
         {live ? (
           <div className="absolute top-0 left-0 h-1 w-full bg-gradient-to-r from-accent via-warning to-accent" />
         ) : null}
-        <div>
+        <Link href={`/dashboard/requests/${request._id.toString()}`} className="block">
           <div className="flex items-start justify-between gap-3">
-            <p className="line-clamp-2 text-sm font-bold text-ink">
+            <p className="line-clamp-2 text-sm font-bold text-ink group-hover:text-primary">
               {summary}
             </p>
             <StatusBadge status={request.status} />
@@ -250,21 +252,30 @@ function RequestCard({ request, live }: RequestCardProps) {
                 : `Pickup ${formatDate(request.pickupBy)}`}
             </span>
           </div>
-        </div>
-        <div
-          className={`mt-5 flex items-center justify-between border-t border-border pt-3.5 text-sm font-bold ${
-            live ? "text-accent" : "text-primary"
-          }`}
-        >
-          <span>{live ? "Watch live matches" : "View request details"}</span>
-          <span
-            aria-hidden="true"
-            className="transition-transform group-hover:translate-x-1"
+        </Link>
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-border pt-3.5">
+          <Link
+            href={`/dashboard/requests/${request._id.toString()}`}
+            className={`inline-flex items-center gap-1 text-sm font-bold ${
+              live ? "text-accent" : "text-primary"
+            }`}
           >
-            →
-          </span>
+            <span>{live ? "Watch live matches" : "View request details"}</span>
+            <span
+              aria-hidden="true"
+              className="transition-transform group-hover:translate-x-1"
+            >
+              →
+            </span>
+          </Link>
+          <Link
+            href={`/dashboard/new?repeat=${request._id.toString()}`}
+            className="rounded-lg border border-border bg-surface-muted/60 px-2.5 py-1 text-[11px] font-bold text-ink transition hover:border-primary/40 hover:text-primary"
+          >
+            Repeat
+          </Link>
         </div>
-      </Link>
+      </div>
     </li>
   );
 }

@@ -4,6 +4,7 @@ import { Request } from "@/models/Request";
 import { Response } from "@/models/Response";
 import { recomputeReliability } from "@/lib/reliability";
 import { runEscalationSweep } from "@/lib/escalation";
+import { sweepAvailabilityWatches } from "@/lib/watches";
 import {
   notifyOrderResolved,
   notifyRequestExpired,
@@ -48,6 +49,7 @@ export interface MaintenanceRun {
   staleRequests: StaleRequestSummary;
   staleOrders: StaleOrderSummary;
   escalation: Awaited<ReturnType<typeof runEscalationSweep>>;
+  watches: { checked: number; matched: number };
   ranAt: string;
 }
 
@@ -156,16 +158,18 @@ export async function expireStaleOrders(): Promise<StaleOrderSummary> {
 }
 
 export async function runMaintenance(): Promise<MaintenanceRun> {
-  const [staleRequests, staleOrders, escalation] = await Promise.all([
+  const [staleRequests, staleOrders, escalation, watches] = await Promise.all([
     expireStaleRequests(),
     expireStaleOrders(),
     runEscalationSweep(),
+    sweepAvailabilityWatches(),
   ]);
 
   return {
     staleRequests,
     staleOrders,
     escalation,
+    watches,
     ranAt: new Date().toISOString(),
   };
 }

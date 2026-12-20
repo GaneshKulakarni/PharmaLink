@@ -26,7 +26,7 @@ export async function GET() {
     const pharmacyIds = pharmacies.map((p) => p._id);
 
     const [users, audits] = await Promise.all([
-      User.find({ _id: { $in: userIds } }).select("name phone role").lean(),
+      User.find({ _id: { $in: userIds } }).select("name email phone role").lean(),
       VerificationAudit.find({ pharmacyId: { $in: pharmacyIds } })
         .sort({ createdAt: -1 })
         .lean(),

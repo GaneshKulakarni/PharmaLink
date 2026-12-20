@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -113,6 +114,8 @@ export function LiveMatching({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [watchBusy, setWatchBusy] = useState(false);
+  const [watchMessage, setWatchMessage] = useState<string | null>(null);
   const inFlightRef = useRef(false);
 
   const fetchData = useCallback(async () => {
@@ -211,7 +214,46 @@ export function LiveMatching({
     }
   };
 
+  const createAvailabilityWatch = async () => {
+    if (!data) return;
+    setWatchBusy(true);
+    setWatchMessage(null);
+    setPatientActionError(null);
+    try {
+      const response = await fetch("/api/watches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceRequestId: data.id }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        setPatientActionError(body?.error ?? "Could not create availability watch.");
+        return;
+      }
+      if (body?.data?.alreadyWatching) {
+        setWatchMessage("Already watching this list — check your dashboard.");
+      } else if (body?.data?.matchedStoreCount > 0) {
+        setWatchMessage(
+          `Watch active — ${body.data.matchedStoreCount} verified store${body.data.matchedStoreCount === 1 ? "" : "s"} currently list full stock! View on dashboard.`
+        );
+      } else {
+        setWatchMessage("Availability watch active! We'll alert you on your dashboard & notifications.");
+      }
+    } catch {
+      setPatientActionError("Network error while creating watch.");
+    } finally {
+      setWatchBusy(false);
+    }
+  };
+
   const live = data?.status === "broadcasting" || data?.status === "matched";
+  const hasFullMatch = useMemo(
+    () =>
+      (data?.responses ?? []).some(
+        (r) => r.status === "sent" && r.fulfillmentPercent === 100
+      ),
+    [data]
+  );
   const responded = useMemo(
     () => data?.responses.filter((r) => r.status === "sent") ?? [],
     [data]
@@ -322,18 +364,45 @@ export function LiveMatching({
         </p>
       ) : null}
 
-      {live && !data.order ? (
-        <div className="flex justify-end">
+      {watchMessage ? (
+        <div className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-xs font-semibold text-success">
+          {watchMessage}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Link
+          href={`/dashboard/new?repeat=${data.id}`}
+          className="rounded-xl border border-primary/35 bg-primary/10 px-3.5 py-2 text-xs font-bold text-primary transition hover:bg-primary/20"
+        >
+          Repeat request
+        </Link>
+        {(!hasFullMatch || ["expired", "cancelled"].includes(data.status)) &&
+        !data.order ? (
+          <button
+            type="button"
+            onClick={() => void createAvailabilityWatch()}
+            disabled={watchBusy || Boolean(watchMessage)}
+            className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-bold text-ink transition hover:border-primary/40 hover:text-primary disabled:opacity-60"
+          >
+            {watchBusy
+              ? "Saving watch…"
+              : watchMessage
+                ? "Watching ✓"
+                : "Watch availability"}
+          </button>
+        ) : null}
+        {live && !data.order ? (
           <button
             type="button"
             onClick={() => void cancelRequest()}
             disabled={patientActionBusy === "cancel"}
-            className="rounded-lg border border-danger/30 px-3.5 py-2 text-sm font-semibold text-danger transition hover:bg-danger/5 disabled:opacity-60"
+            className="rounded-xl border border-danger/30 px-3.5 py-2 text-xs font-bold text-danger transition hover:bg-danger/10 disabled:opacity-60"
           >
             {patientActionBusy === "cancel" ? "Cancelling…" : "Cancel request"}
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {/* Confirmed / pickup code panel */}
       {data.order ? (
