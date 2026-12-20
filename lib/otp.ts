@@ -23,7 +23,7 @@ import {
  * accounts (patients & pharmacy owners) always use normal email OTP.
  */
 
-export type OtpDeliveryMode = "resend" | "console" | "admin_pin";
+export type OtpDeliveryMode = "smtp" | "resend" | "console" | "admin_pin";
 
 export class OtpError extends Error {
   constructor(

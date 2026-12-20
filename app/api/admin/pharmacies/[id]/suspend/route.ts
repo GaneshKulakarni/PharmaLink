@@ -5,6 +5,7 @@ import { connectDb } from "@/lib/db";
 import { Types } from "mongoose";
 import { Pharmacy } from "@/models/Pharmacy";
 import { VerificationAudit } from "@/models/VerificationAudit";
+import { notifyPharmacyVerificationUpdate } from "@/lib/notifications";
 
 const suspendSchema = z.object({
   notes: z.string().max(1000).optional(),
@@ -49,6 +50,13 @@ export async function POST(
       action: "suspended",
       notes: notes || "Pharmacy verification suspended.",
     });
+
+    await notifyPharmacyVerificationUpdate({
+      pharmacyUserId: pharmacy.userId.toString(),
+      storeName: pharmacy.storeName,
+      action: "suspended",
+      notes: notes || undefined,
+    }).catch(() => undefined);
 
     return NextResponse.json({
       data: {

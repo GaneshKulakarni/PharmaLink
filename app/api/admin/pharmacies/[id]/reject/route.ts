@@ -5,6 +5,7 @@ import { connectDb } from "@/lib/db";
 import { Types } from "mongoose";
 import { Pharmacy } from "@/models/Pharmacy";
 import { VerificationAudit } from "@/models/VerificationAudit";
+import { notifyPharmacyVerificationUpdate } from "@/lib/notifications";
 
 const rejectSchema = z.object({
   notes: z.string().max(1000).optional(),
@@ -49,6 +50,13 @@ export async function POST(
       action: "rejected",
       notes: notes || "Pharmacy verification rejected.",
     });
+
+    await notifyPharmacyVerificationUpdate({
+      pharmacyUserId: pharmacy.userId.toString(),
+      storeName: pharmacy.storeName,
+      action: "rejected",
+      notes: notes || undefined,
+    }).catch(() => undefined);
 
     return NextResponse.json({
       data: {

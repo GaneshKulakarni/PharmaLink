@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requestOtp, OtpError } from "@/lib/otp";
+import { EmailDeliveryError } from "@/lib/email";
 import { emailSchema } from "@/lib/validation";
 
 const otpRequestSchema = z.object({ email: emailSchema });
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
     const delivery = await requestOtp(parsed.data.email);
     return NextResponse.json({ data: { sent: true, delivery } }, { status: 201 });
   } catch (error) {
-    if (error instanceof OtpError) {
+    if (error instanceof OtpError || error instanceof EmailDeliveryError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error("[auth/otp] failure", error);

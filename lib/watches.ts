@@ -1,7 +1,9 @@
 import { connectDb } from "@/lib/db";
 import { AvailabilityWatch } from "@/models/AvailabilityWatch";
 import { Pharmacy } from "@/models/Pharmacy";
+import { User } from "@/models/User";
 import { createNotification } from "@/lib/notifications";
+import { sendAvailabilityWatchEmail } from "@/lib/email";
 import { findVerifiedPharmaciesNear } from "@/lib/geospatial";
 
 export interface WatchCheckResult {
@@ -105,13 +107,31 @@ export async function checkWatchAvailability(
       const url = watch.sourceRequestId
         ? `/dashboard/new?repeat=${watch.sourceRequestId.toString()}`
         : "/dashboard/new";
-      await createNotification({
-        userId: watch.patientId.toString(),
-        type: "availability_watch",
-        title: `Stock available nearby (${fullMatches.length} store${fullMatches.length === 1 ? "" : "s"})`,
-        body: `Verified stores inside ${watch.radiusKm} km now list ${summary}${watch.items.length > 2 ? ` +${watch.items.length - 2} more` : ""} in stock. Tap to repeat your request.`,
-        metadata: { url, watchId: watch._id.toString() },
-      }).catch((err) => console.error("[watch/notify]", err));
+      const itemSummary = `${summary}${watch.items.length > 2 ? ` +${watch.items.length - 2} more` : ""}`;
+      const patient = await User.findById(watch.patientId)
+        .select("email")
+        .lean();
+
+      await Promise.allSettled([
+        createNotification({
+          userId: watch.patientId.toString(),
+          type: "availability_watch",
+          title: `Stock available nearby (${fullMatches.length} store${fullMatches.length === 1 ? "" : "s"})`,
+          body: `Verified stores inside ${watch.radiusKm} km now list ${itemSummary} in stock. Tap to repeat your request.`,
+          metadata: { url, watchId: watch._id.toString() },
+        }),
+        ...(patient?.email
+          ? [
+              sendAvailabilityWatchEmail({
+                to: patient.email,
+                itemSummary,
+                radiusKm: watch.radiusKm,
+                matchedStoreCount: fullMatches.length,
+                repeatPath: url,
+              }),
+            ]
+          : []),
+      ]);
     }
   }
 

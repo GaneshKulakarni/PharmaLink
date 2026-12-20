@@ -4,6 +4,7 @@ import { requireRole, serverError } from "@/lib/api";
 import { connectDb } from "@/lib/db";
 import { Pharmacy } from "@/models/Pharmacy";
 import { VerificationAudit } from "@/models/VerificationAudit";
+import { notifyPharmacyVerificationUpdate } from "@/lib/notifications";
 import {
   hasFailingCheck,
   runVerificationChecks,
@@ -67,6 +68,12 @@ export async function POST(
       action: "reverified",
       notes: "Pharmacy re-verified after suspension/expiry by administrator.",
     });
+
+    await notifyPharmacyVerificationUpdate({
+      pharmacyUserId: pharmacy.userId.toString(),
+      storeName: pharmacy.storeName,
+      action: "reverified",
+    }).catch(() => undefined);
 
     return NextResponse.json({
       data: {

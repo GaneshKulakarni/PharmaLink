@@ -5,6 +5,7 @@ import { connectDb } from "@/lib/db";
 import { Types } from "mongoose";
 import { Pharmacy } from "@/models/Pharmacy";
 import { VerificationAudit } from "@/models/VerificationAudit";
+import { notifyPharmacyVerificationUpdate } from "@/lib/notifications";
 
 const requestInfoSchema = z.object({
   notes: z.string().min(1, "Please provide the information needed").max(1000),
@@ -55,6 +56,13 @@ export async function POST(
       action: "requested_more_info",
       notes: parsed.data.notes,
     });
+
+    await notifyPharmacyVerificationUpdate({
+      pharmacyUserId: pharmacy.userId.toString(),
+      storeName: pharmacy.storeName,
+      action: "requested_more_info",
+      notes: parsed.data.notes,
+    }).catch(() => undefined);
 
     return NextResponse.json({
       data: {

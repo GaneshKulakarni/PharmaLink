@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/shared/AppHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { MedicineCatalogManager } from "@/components/admin/MedicineCatalogManager";
+import { EmailStatusBar } from "@/components/admin/EmailStatusBar";
 import {
   ShieldCheckIcon,
   StoreIcon,
@@ -380,6 +381,8 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Interactive Network Coverage Bar (click any segment to filter queue) */}
+        <EmailStatusBar />
+
         <section
           aria-label="Network coverage quick filters"
           className="mt-7 grid grid-cols-1 divide-y divide-border overflow-hidden rounded-3xl border border-border bg-surface shadow-sm sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"

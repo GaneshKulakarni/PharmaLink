@@ -19,12 +19,17 @@ const envSchema = z.object({
     .string()
     .min(1, "NEXTAUTH_SECRET is required — generate one with `openssl rand -base64 32`"),
 
-  // Email OTP delivery (primary login verification).
-  // "console" prints codes to the server terminal in local dev; switch to
-  // "resend" with RESEND_API_KEY + EMAIL_FROM to send real verification emails.
-  EMAIL_PROVIDER: z.enum(["resend", "console"]).default("console"),
+  // Email delivery (primary login OTP + transactional alerts).
+  // "console" prints emails to the server terminal in local dev.
+  // "smtp" sends real emails via Gmail SMTP (App Password, no domain needed).
+  // "resend" sends via Resend REST API (requires RESEND_API_KEY + EMAIL_FROM).
+  EMAIL_PROVIDER: z.enum(["smtp", "resend", "console"]).default("console"),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  SMTP_HOST: z.string().default("smtp.gmail.com"),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
 
   // Optional 6-digit static passcode for existing admin accounts ONLY (never
   // hardcoded in source — set in .env.local for demo/local testing; leave unset

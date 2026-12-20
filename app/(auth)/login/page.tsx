@@ -55,7 +55,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<UserRole>("patient");
   const [otp, setOtp] = useState("");
-  const [delivery, setDelivery] = useState<"resend" | "console" | "admin_pin" | null>(null);
+  const [delivery, setDelivery] = useState<"smtp" | "resend" | "console" | "admin_pin" | null>(null);
   const [loading, setLoading] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -91,13 +91,13 @@ export default function LoginPage() {
     if (!res.ok) {
       return {
         ok: false,
-        delivery: null as "resend" | "console" | "admin_pin" | null,
+        delivery: null as "smtp" | "resend" | "console" | "admin_pin" | null,
         error: body?.error ?? "Could not send the verification code. Please try again.",
       };
     }
     return {
       ok: true,
-      delivery: (body?.data?.delivery as "resend" | "console" | "admin_pin" | undefined) ?? null,
+      delivery: (body?.data?.delivery as "smtp" | "resend" | "console" | "admin_pin" | undefined) ?? null,
       error: null,
     };
   };

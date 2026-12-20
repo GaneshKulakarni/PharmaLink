@@ -4,6 +4,7 @@ import { connectDb } from "@/lib/db";
 import { Types } from "mongoose";
 import { Pharmacy } from "@/models/Pharmacy";
 import { VerificationAudit } from "@/models/VerificationAudit";
+import { notifyPharmacyVerificationUpdate } from "@/lib/notifications";
 import {
   hasFailingCheck,
   runVerificationChecks,
@@ -72,6 +73,12 @@ export async function POST(
       action: "approved",
       notes: "Pharmacy documents and pharmacist registration approved by administrator.",
     });
+
+    await notifyPharmacyVerificationUpdate({
+      pharmacyUserId: pharmacy.userId.toString(),
+      storeName: pharmacy.storeName,
+      action: "approved",
+    }).catch(() => undefined);
 
     return NextResponse.json({
       data: {

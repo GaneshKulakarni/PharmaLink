@@ -1,7 +1,13 @@
 import { connectDb } from "@/lib/db";
 import { Notification, type INotification } from "@/models/Notification";
+import { User } from "@/models/User";
 import { sendPushToUser } from "@/lib/push";
 import { sendSms } from "@/lib/sms";
+import {
+  sendPharmacyOrderAlertEmail,
+  sendPharmacyVerificationEmail,
+  sendReservationConfirmedEmail,
+} from "@/lib/email";
 
 /**
  * Notification fan-out (PRD §21): in-app record first, then Web Push,
@@ -84,8 +90,25 @@ export async function notifyOrderConfirmed(params: {
   patientId: string;
   pharmacyUserId?: string;
   pharmacyName: string;
+  pharmacyAddress?: string;
+  pickupCode?: string;
+  pickupBy?: Date;
+  itemsCount?: number;
   requestId: string;
 }): Promise<void> {
+  await connectDb();
+  const userIds = [params.patientId, params.pharmacyUserId].filter(
+    (id): id is string => Boolean(id)
+  );
+  const users = await User.find({ _id: { $in: userIds } })
+    .select("email")
+    .lean();
+  const emailById = new Map(users.map((u) => [u._id.toString(), u.email]));
+  const patientEmail = emailById.get(params.patientId);
+  const pharmacyEmail = params.pharmacyUserId
+    ? emailById.get(params.pharmacyUserId)
+    : undefined;
+
   await Promise.allSettled([
     createNotification({
       userId: params.patientId,
@@ -94,6 +117,19 @@ export async function notifyOrderConfirmed(params: {
       type: "order_confirmed",
       metadata: { url: `/dashboard/requests/${params.requestId}` },
     }),
+    ...(patientEmail && params.pickupCode
+      ? [
+          sendReservationConfirmedEmail({
+            to: patientEmail,
+            storeName: params.pharmacyName,
+            address: params.pharmacyAddress,
+            pickupCode: params.pickupCode,
+            pickupBy: params.pickupBy,
+            requestId: params.requestId,
+            itemsCount: params.itemsCount,
+          }),
+        ]
+      : []),
     ...(params.pharmacyUserId
       ? [
           createNotification({
@@ -102,6 +138,60 @@ export async function notifyOrderConfirmed(params: {
             body: `A patient confirmed ${params.pharmacyName}. Please pack the reserved medicines.`,
             type: "order_confirmed",
             metadata: { url: "/pharmacy/orders" },
+          }),
+        ]
+      : []),
+    ...(pharmacyEmail && params.pickupCode
+      ? [
+          sendPharmacyOrderAlertEmail({
+            to: pharmacyEmail,
+            storeName: params.pharmacyName,
+            pickupCode: params.pickupCode,
+            itemsCount: params.itemsCount,
+          }),
+        ]
+      : []),
+  ]);
+}
+
+export async function notifyPharmacyVerificationUpdate(params: {
+  pharmacyUserId: string;
+  storeName: string;
+  action: "approved" | "reverified" | "requested_more_info" | "rejected" | "suspended";
+  notes?: string;
+}): Promise<void> {
+  await connectDb();
+  const titles: Record<typeof params.action, string> = {
+    approved: `${params.storeName} verified`,
+    reverified: `${params.storeName} re-verified`,
+    requested_more_info: `More info needed: ${params.storeName}`,
+    rejected: `Verification rejected: ${params.storeName}`,
+    suspended: `${params.storeName} suspended`,
+  };
+  const owner = await User.findById(params.pharmacyUserId)
+    .select("email")
+    .lean();
+
+  await Promise.allSettled([
+    createNotification({
+      userId: params.pharmacyUserId,
+      title: titles[params.action],
+      body: params.notes || "Open your verification status page for details.",
+      type: "system",
+      metadata: {
+        url:
+          params.action === "approved" || params.action === "reverified"
+            ? "/pharmacy"
+            : "/pharmacy/verification",
+      },
+    }),
+    ...(owner?.email
+      ? [
+          sendPharmacyVerificationEmail({
+            to: owner.email,
+            storeName: params.storeName,
+            action: params.action,
+            notes: params.notes,
           }),
         ]
       : []),

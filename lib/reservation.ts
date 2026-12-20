@@ -139,13 +139,17 @@ export async function confirmReservation(params: {
   );
 
   const pharmacy = await Pharmacy.findById(pharmacyId)
-    .select("storeName userId")
+    .select("storeName address userId")
     .lean();
 
   await notifyOrderConfirmed({
     patientId,
     pharmacyUserId: pharmacy?.userId?.toString(),
     pharmacyName: pharmacy?.storeName ?? "Pharmacy",
+    pharmacyAddress: pharmacy?.address,
+    pickupCode: order.pickupCode,
+    pickupBy: request.pickupBy,
+    itemsCount: request.items.length,
     requestId: requestId,
   }).catch(() => undefined);
 
