@@ -1,11 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Skeleton } from "@/components/shared/Skeleton";
-import { BellIcon, SparkIcon, StoreIcon } from "@/components/icons";
+import { BellIcon, ShieldCheckIcon, SparkIcon, StoreIcon } from "@/components/icons";
 
 interface IncomingRequest {
   responseId: string;
@@ -13,6 +14,7 @@ interface IncomingRequest {
   distanceKm: number;
   pickupBy: string;
   status: string;
+  prescriptionUrls?: string[];
   items: {
     medicineId: string;
     name: string;
@@ -21,6 +23,10 @@ interface IncomingRequest {
   }[];
   responseStatus: string;
   itemsAvailable: { medicineId: string; available: boolean; availableQuantity?: number | null }[];
+}
+
+function isPdfUrl(url: string): boolean {
+  return url.toLowerCase().split("?")[0].endsWith(".pdf");
 }
 
 interface PharmacyData {
@@ -56,7 +62,17 @@ export function IncomingRequests() {
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [previewRx, setPreviewRx] = useState<{ url: string; label: string } | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (!previewRx) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewRx(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewRx]);
 
   const fetchQueue = useCallback(async () => {
     try {
@@ -212,11 +228,73 @@ export function IncomingRequests() {
                 }))
               }
               onSubmit={submitResponse}
+              onPreviewRx={(url, label) => setPreviewRx({ url, label })}
               submitting={submitting}
             />
           ))}
         </ul>
       )}
+
+      {previewRx ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewRx.label}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setPreviewRx(null)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-muted/50 px-5 py-3">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] font-bold tracking-widest text-primary uppercase">
+                  Private Prescription File
+                </p>
+                <p className="truncate text-sm font-semibold text-ink">
+                  {previewRx.label}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewRx.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-primary/40 hover:bg-surface-muted"
+                >
+                  Open in new tab ↗
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewRx(null)}
+                  className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-canvas/70 p-4">
+              {isPdfUrl(previewRx.url) ? (
+                <iframe
+                  src={previewRx.url}
+                  title={previewRx.label}
+                  className="h-[70vh] w-full rounded-lg border border-border bg-white"
+                />
+              ) : (
+                <Image
+                  src={previewRx.url}
+                  alt={previewRx.label}
+                  width={1200}
+                  height={1600}
+                  unoptimized
+                  className="max-h-[70vh] w-auto rounded-lg object-contain"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -228,6 +306,7 @@ function RequestCard({
   onToggle,
   onQuantity,
   onSubmit,
+  onPreviewRx,
   submitting,
 }: {
   request: IncomingRequest;
@@ -236,8 +315,10 @@ function RequestCard({
   onToggle: (requestId: string, medicineId: string) => void;
   onQuantity: (requestId: string, medicineId: string, qty: number) => void;
   onSubmit: (request: IncomingRequest) => Promise<void>;
+  onPreviewRx: (url: string, label: string) => void;
   submitting: string | null;
 }) {
+  const rxUrls = request.prescriptionUrls ?? [];
   const countdown = usePickupCountdown(request.pickupBy);
   const minutesLeft = (new Date(request.pickupBy).getTime() - Date.now()) / 60_000;
   const urgent = !countdown.past && minutesLeft < 30;
@@ -289,6 +370,35 @@ function RequestCard({
       </div>
 
       <ul className="divide-y divide-border">
+        {rxUrls.length > 0 ? (
+          <li className="flex flex-wrap items-center justify-between gap-2 bg-primary/5 px-5 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+              <ShieldCheckIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {rxUrls.length === 1
+                ? "Prescription attached"
+                : `${rxUrls.length} prescriptions attached`}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {rxUrls.map((url, idx) => {
+                const kind = isPdfUrl(url) ? "PDF" : "Image";
+                const label = `Prescription ${idx + 1} (${kind})`;
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    onClick={() => onPreviewRx(url, label)}
+                    className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-surface px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:border-primary/50 hover:bg-primary/10"
+                  >
+                    View Rx #{idx + 1}
+                    <span className="font-mono text-[10px] font-normal text-ink-muted">
+                      {kind}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </li>
+        ) : null}
         {request.items.map((item) => {
           const key = `${request.requestId}:${item.medicineId}`;
           const available = toggles[key] ?? item.inventoryInStock ?? false;

@@ -22,6 +22,7 @@ export default async function PharmacyInventoryPage() {
           { href: "/pharmacy", label: "Incoming requests" },
           { href: "/pharmacy/inventory", label: "Inventory" },
           { href: "/pharmacy/orders", label: "Active pickups" },
+          { href: "/pharmacy/settings", label: "Settings" },
         ]}
       />
       <section className="mx-auto max-w-4xl px-5 pt-10 pb-20 sm:px-6">

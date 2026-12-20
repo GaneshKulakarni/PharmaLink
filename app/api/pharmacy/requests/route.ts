@@ -66,6 +66,7 @@ export async function GET() {
           distanceKm: Math.round(distanceKm * 10) / 10,
           pickupBy: request.pickupBy.toISOString(),
           status: request.status,
+          prescriptionUrls: request.prescriptionUrls ?? [],
           // Inventory pre-check hint (PRD §9.3): pharmacy can always override.
           items: request.items.map((item) => ({
             ...item,

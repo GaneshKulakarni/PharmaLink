@@ -437,3 +437,66 @@ export const VIRTUAL_PHARMACIES: VirtualPharmacySpec[] = RAW_PHARMACIES.map(
     };
   }
 );
+
+const COMPASS_LABELS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+
+const DISTRICT_STREETS: Record<string, string[]> = {
+  center: ["Central Avenue", "Civic Circle Road", "Metro Plaza Lane"],
+  north: ["North Ring Road", "Lakeview Road", "Enclave Cross Street"],
+  east: ["East Corridor Main Road", "Tech Mile Avenue", "Garden View Road"],
+  south: ["South Market Road", "Station Lane", "X-Roads Arcade Street"],
+  west: ["Innovation Blvd", "West Tech Park Road", "Clinic Avenue"],
+};
+
+const DISTRICT_PINCODES: Record<string, string> = {
+  center: "500072",
+  north: "500085",
+  east: "500090",
+  south: "500018",
+  west: "500081",
+};
+
+/**
+ * Generate a realistic deterministic dummy street address for any point
+ * picked inside the 5 km Virtual City map (used by pharmacy onboarding).
+ */
+export function describeVirtualCityLocation(lat: number, lng: number): string {
+  const { xKm, yKm } = latLngToCityKm(lat, lng);
+  const distFromCenter = Math.hypot(xKm, yKm);
+
+  let nearestDistrict = VIRTUAL_CITY_DISTRICTS[0];
+  let bestDistrictDist = Infinity;
+  for (const d of VIRTUAL_CITY_DISTRICTS) {
+    const dist = Math.hypot(xKm - d.xKm, yKm - d.yKm);
+    if (dist < bestDistrictDist) {
+      bestDistrictDist = dist;
+      nearestDistrict = d;
+    }
+  }
+
+  let nearestLandmark = VIRTUAL_PHARMACIES[0];
+  let bestLandmarkDist = Infinity;
+  for (const p of VIRTUAL_PHARMACIES) {
+    const dist = Math.hypot(xKm - p.xKm, yKm - p.yKm);
+    if (dist < bestLandmarkDist) {
+      bestLandmarkDist = dist;
+      nearestLandmark = p;
+    }
+  }
+
+  const hash = Math.abs(Math.round(xKm * 100) * 31 + Math.round(yKm * 100) * 17);
+  const plotNumber = (hash % 88) + 11;
+  const sectorNumber = Math.min(9, Math.max(1, Math.floor(distFromCenter * 1.8) + 1));
+  const streets = DISTRICT_STREETS[nearestDistrict.id] ?? DISTRICT_STREETS.center;
+  const street = streets[hash % streets.length];
+  const pincode = DISTRICT_PINCODES[nearestDistrict.id] ?? "500072";
+
+  const bearingDeg = ((Math.atan2(xKm, yKm) * 180) / Math.PI + 360) % 360;
+  const compass = COMPASS_LABELS[Math.round(bearingDeg / 45) % 8];
+  const distTag =
+    distFromCenter < 0.25
+      ? "Hub Center"
+      : `${distFromCenter.toFixed(1)} km ${compass}`;
+
+  return `Plot ${plotNumber}, ${street}, Sector ${sectorNumber} (${distTag}), Near ${nearestLandmark.storeName}, ${nearestDistrict.label}, ${VIRTUAL_CITY_NAME} - ${pincode}`;
+}

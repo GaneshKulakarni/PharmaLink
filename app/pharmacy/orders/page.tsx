@@ -30,6 +30,7 @@ export default async function PharmacyOrdersPage() {
           { href: "/pharmacy", label: "Incoming requests" },
           { href: "/pharmacy/inventory", label: "Inventory" },
           { href: "/pharmacy/orders", label: "Active pickups" },
+          { href: "/pharmacy/settings", label: "Settings" },
         ]}
       />
 

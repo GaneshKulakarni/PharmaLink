@@ -168,6 +168,7 @@ export default function PharmacyVerificationPage() {
                 { href: "/pharmacy/orders", label: "Active Pickups" },
               ]
             : []),
+          { href: "/pharmacy/settings", label: "Settings" },
         ]}
       />
 

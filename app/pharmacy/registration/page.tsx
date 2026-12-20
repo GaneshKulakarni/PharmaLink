@@ -1,9 +1,15 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { AppHeader } from "@/components/shared/AppHeader";
+import { VirtualCityMap } from "@/components/request/VirtualCityMap";
+import {
+  VIRTUAL_CITY_CENTER,
+  VIRTUAL_CITY_DISTRICTS,
+  describeVirtualCityLocation,
+} from "@/lib/virtual-city";
 import {
   StoreIcon,
   ShieldCheckIcon,
@@ -36,65 +42,39 @@ export default function PharmacyRegistrationPage() {
 
   // Form states
   const [storeName, setStoreName] = useState("");
-  const [address, setAddress] = useState("");
-  const [lat, setLat] = useState(HYDERABAD_PRESETS[0].lat);
-  const [lng, setLng] = useState(HYDERABAD_PRESETS[0].lng);
+  const [mapMode, setMapMode] = useState<"virtual" | "real">("virtual");
+  const [lat, setLat] = useState<number>(VIRTUAL_CITY_CENTER.lat);
+  const [lng, setLng] = useState<number>(VIRTUAL_CITY_CENTER.lng);
+  const [address, setAddress] = useState(() =>
+    describeVirtualCityLocation(VIRTUAL_CITY_CENTER.lat, VIRTUAL_CITY_CENTER.lng)
+  );
   const [openTime, setOpenTime] = useState("09:00");
   const [closeTime, setCloseTime] = useState("21:00");
 
-  // Document fields
+  // Document fields (file uploads disabled for prototype)
   const [drugLicenseNumber, setDrugLicenseNumber] = useState("");
   const [drugLicenseExpiry, setDrugLicenseExpiry] = useState("");
-  const [drugLicenseUrl, setDrugLicenseUrl] = useState("");
   const [pharmacistName, setPharmacistName] = useState("");
   const [pharmacistRegNumber, setPharmacistRegNumber] = useState("");
-  const [pharmacistDocUrl, setPharmacistDocUrl] = useState("");
-  const [storePhotoUrls, setStorePhotoUrls] = useState<string[]>([]);
 
   // UI state
-  const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const licenseInputRef = useRef<HTMLInputElement>(null);
-  const pharmacistInputRef = useRef<HTMLInputElement>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
+  const handleVirtualLocationChange = (nLat: number, nLng: number) => {
+    setLat(nLat);
+    setLng(nLng);
+    setAddress(describeVirtualCityLocation(nLat, nLng));
+  };
 
-  const handleFileUpload = async (
-    file: File,
-    kind: "documents" | "store-photos",
-    fieldKey: "license" | "pharmacist" | "photo"
-  ) => {
-    setUploadingField(fieldKey);
-    setError(null);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("kind", kind);
-
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(body?.error ?? "Upload failed. Try again.");
-        return;
-      }
-
-      if (fieldKey === "license") {
-        setDrugLicenseUrl(body.data.url);
-      } else if (fieldKey === "pharmacist") {
-        setPharmacistDocUrl(body.data.url);
-      } else if (fieldKey === "photo") {
-        setStorePhotoUrls((prev) => [...prev, body.data.url]);
-      }
-    } catch {
-      setError("Network error during file upload.");
-    } finally {
-      setUploadingField(null);
-    }
+  const handleRealLocationChange = (nLat: number, nLng: number, presetLabel?: string) => {
+    setLat(nLat);
+    setLng(nLng);
+    setAddress(
+      presetLabel
+        ? `${presetLabel} Main Road, Near Junction (${nLat.toFixed(4)}, ${nLng.toFixed(4)}), Hyderabad, Telangana - 500072`
+        : `Plot near ${nLat.toFixed(4)}, ${nLng.toFixed(4)}, Hyderabad, Telangana - 500072`
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -120,11 +100,9 @@ export default function PharmacyRegistrationPage() {
         operatingHours: { open: openTime, close: closeTime },
         drugLicenseNumber: drugLicenseNumber.trim() || undefined,
         drugLicenseExpiry: drugLicenseExpiry || undefined,
-        drugLicenseDocumentUrl: drugLicenseUrl || undefined,
         pharmacistName: pharmacistName.trim() || undefined,
         pharmacistRegistrationNumber: pharmacistRegNumber.trim() || undefined,
-        pharmacistDocumentUrl: pharmacistDocUrl || undefined,
-        storePhotoUrls,
+        storePhotoUrls: [],
       };
 
       const res = await fetch("/api/pharmacy/register", {
@@ -209,13 +187,127 @@ export default function PharmacyRegistrationPage() {
                 />
               </div>
 
+              {/* Map Location (same Virtual City map as patient requests) */}
+              <div className="space-y-3 rounded-2xl border border-border bg-surface-muted/30 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                    <PinIcon className="h-4 w-4 text-primary" />
+                    Store Location on Map (Auto-fills address below)
+                  </label>
+                  <div
+                    role="tablist"
+                    aria-label="Map mode"
+                    className="inline-flex rounded-xl border border-border bg-surface-muted/70 p-1 text-xs font-semibold"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mapMode === "virtual"}
+                      onClick={() => {
+                        setMapMode("virtual");
+                        handleVirtualLocationChange(VIRTUAL_CITY_CENTER.lat, VIRTUAL_CITY_CENTER.lng);
+                      }}
+                      className={`rounded-lg px-3 py-1 transition ${
+                        mapMode === "virtual"
+                          ? "bg-surface text-primary shadow-sm"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      Virtual City (5 km)
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mapMode === "real"}
+                      onClick={() => setMapMode("real")}
+                      className={`rounded-lg px-3 py-1 transition ${
+                        mapMode === "real"
+                          ? "bg-surface text-primary shadow-sm"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      Real Map
+                    </button>
+                  </div>
+                </div>
+
+                {mapMode === "virtual" ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-ink-muted">
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary uppercase">
+                        Sandbox Mode
+                      </span>
+                      <span>
+                        Click any zone or spot on the 5 km virtual city map — the store address fills in automatically.
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {VIRTUAL_CITY_DISTRICTS.map((d) => {
+                        const active = Math.abs(lat - d.lat) < 0.002 && Math.abs(lng - d.lng) < 0.002;
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => handleVirtualLocationChange(d.lat, d.lng)}
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                              active
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-surface text-ink hover:border-primary/40"
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <VirtualCityMap
+                      lat={lat}
+                      lng={lng}
+                      radiusKm={3}
+                      onChange={handleVirtualLocationChange}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {HYDERABAD_PRESETS.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => handleRealLocationChange(p.lat, p.lng, p.label)}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                            lat === p.lat && lng === p.lng
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-surface text-ink hover:border-primary/40"
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                    <MapPicker
+                      lat={lat}
+                      lng={lng}
+                      onChange={(nLat, nLng) => handleRealLocationChange(nLat, nLng)}
+                    />
+                  </>
+                )}
+              </div>
+
               <div>
-                <label className="block text-sm font-medium text-ink mb-1.5">
-                  Complete Physical Address *
-                </label>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-medium text-ink">
+                    Complete Physical Address *
+                  </label>
+                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold text-primary">
+                    Auto-filled from map · editable
+                  </span>
+                </div>
                 <textarea
                   rows={3}
-                  placeholder="e.g. Plot 12, KPHB Main Road, Near Metro Pillar 42, Kukatpally, Hyderabad, Telangana - 500072"
+                  placeholder="Pick a spot on the map above to auto-fill a store address"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   className="w-full rounded-lg border border-border bg-surface p-3 text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
@@ -249,65 +341,26 @@ export default function PharmacyRegistrationPage() {
                 </div>
               </div>
 
-              {/* Map Location */}
-              <div>
-                <label className="block text-sm font-medium text-ink mb-1.5 flex items-center gap-1.5">
-                  <PinIcon className="h-4 w-4 text-primary" />
-                  Store GPS Location (Click on Map or select Preset)
-                </label>
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {HYDERABAD_PRESETS.map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => {
-                        setLat(p.lat);
-                        setLng(p.lng);
-                      }}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                        lat === p.lat && lng === p.lng
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-surface text-ink hover:border-primary/40"
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+              {/* Storefront Photos (disabled for prototype) */}
+              <div className="rounded-xl border border-dashed border-border bg-surface-muted/40 p-4 opacity-70">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-medium text-ink-muted">
+                    Storefront / Signboard Photograph
+                  </label>
+                  <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-ink-muted uppercase">
+                    Disabled for prototype
+                  </span>
                 </div>
-                <MapPicker lat={lat} lng={lng} onChange={(nLat, nLng) => { setLat(nLat); setLng(nLng); }} />
-              </div>
-
-              {/* Storefront Photos */}
-              <div>
-                <label className="block text-sm font-medium text-ink mb-1">
-                  Storefront / Signboard Photograph (Optional)
-                </label>
-                <p className="text-xs text-ink-muted mb-2">
-                  Helps patients recognize your store and expedites admin verification.
+                <p className="mt-1 mb-2.5 text-xs text-ink-muted">
+                  Temporarily disabled during prototype testing — you can submit without a signboard photo.
                 </p>
                 <input
-                  ref={photoInputRef}
                   type="file"
                   accept="image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleFileUpload(file, "store-photos", "photo");
-                  }}
-                  className="block w-full text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-foreground"
+                  disabled
+                  aria-disabled="true"
+                  className="block w-full cursor-not-allowed text-xs text-ink-muted file:mr-3 file:cursor-not-allowed file:rounded-lg file:border-0 file:bg-border file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink-muted"
                 />
-                {uploadingField === "photo" && (
-                  <p className="mt-1 text-xs text-accent animate-pulse">Uploading store photograph…</p>
-                )}
-                {storePhotoUrls.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {storePhotoUrls.map((url, idx) => (
-                      <div key={idx} className="relative rounded-lg border border-border p-1 bg-surface">
-                        <img src={url} alt="Storefront" className="h-16 w-24 object-cover rounded" />
-                        <span className="absolute top-1 right-1 rounded-full bg-success px-1 text-[9px] font-bold text-white">✓</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           </section>
@@ -357,28 +410,25 @@ export default function PharmacyRegistrationPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-ink mb-1">
-                  Upload Drug License Document (PDF / Image) *
-                </label>
+              <div className="rounded-xl border border-dashed border-border bg-surface-muted/40 p-4 opacity-70">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-medium text-ink-muted">
+                    Upload Drug License Document (PDF / Image)
+                  </label>
+                  <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-ink-muted uppercase">
+                    Disabled for prototype
+                  </span>
+                </div>
+                <p className="mt-1 mb-2.5 text-xs text-ink-muted">
+                  Temporarily disabled during prototype testing — not required to submit.
+                </p>
                 <input
-                  ref={licenseInputRef}
                   type="file"
                   accept="image/*,application/pdf"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleFileUpload(file, "documents", "license");
-                  }}
-                  className="block w-full text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground"
+                  disabled
+                  aria-disabled="true"
+                  className="block w-full cursor-not-allowed text-xs text-ink-muted file:mr-3 file:cursor-not-allowed file:rounded-lg file:border-0 file:bg-border file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink-muted"
                 />
-                {uploadingField === "license" && (
-                  <p className="mt-1 text-xs text-primary animate-pulse">Uploading license document…</p>
-                )}
-                {drugLicenseUrl && (
-                  <p className="mt-1.5 text-xs text-success font-medium flex items-center gap-1">
-                    <CheckSealIcon className="h-3.5 w-3.5" /> License document attached successfully.
-                  </p>
-                )}
               </div>
             </div>
           </section>
@@ -429,28 +479,25 @@ export default function PharmacyRegistrationPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-ink mb-1">
-                  Upload Pharmacist Registration Certificate (PDF / Image) *
-                </label>
+              <div className="rounded-xl border border-dashed border-border bg-surface-muted/40 p-4 opacity-70">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-sm font-medium text-ink-muted">
+                    Upload Pharmacist Registration Certificate (PDF / Image)
+                  </label>
+                  <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-ink-muted uppercase">
+                    Disabled for prototype
+                  </span>
+                </div>
+                <p className="mt-1 mb-2.5 text-xs text-ink-muted">
+                  Temporarily disabled during prototype testing — not required to submit.
+                </p>
                 <input
-                  ref={pharmacistInputRef}
                   type="file"
                   accept="image/*,application/pdf"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleFileUpload(file, "documents", "pharmacist");
-                  }}
-                  className="block w-full text-xs text-ink-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-foreground"
+                  disabled
+                  aria-disabled="true"
+                  className="block w-full cursor-not-allowed text-xs text-ink-muted file:mr-3 file:cursor-not-allowed file:rounded-lg file:border-0 file:bg-border file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink-muted"
                 />
-                {uploadingField === "pharmacist" && (
-                  <p className="mt-1 text-xs text-primary animate-pulse">Uploading pharmacist certificate…</p>
-                )}
-                {pharmacistDocUrl && (
-                  <p className="mt-1.5 text-xs text-success font-medium flex items-center gap-1">
-                    <CheckSealIcon className="h-3.5 w-3.5" /> Pharmacist certificate attached successfully.
-                  </p>
-                )}
               </div>
             </div>
           </section>
@@ -471,8 +518,10 @@ export default function PharmacyRegistrationPage() {
                 <span>Expiry check: {drugLicenseExpiry ? `Valid until ${drugLicenseExpiry}` : "Pending entry"}</span>
               </li>
               <li className="flex items-center gap-2">
-                <span className={`inline-block h-2 w-2 rounded-full ${drugLicenseUrl && pharmacistDocUrl ? "bg-success" : "bg-border"}`} />
-                <span>Documents attached: {drugLicenseUrl && pharmacistDocUrl ? "Ready for admin OCR & review" : "Incomplete"}</span>
+                <span className="inline-block h-2 w-2 rounded-full bg-success" />
+                <span>
+                  Document uploads: Bypassed for prototype (signboard, drug license &amp; pharmacist certificate disabled)
+                </span>
               </li>
             </ul>
           </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { AppHeader } from "@/components/shared/AppHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -1378,7 +1379,7 @@ function PharmacyReviewCard({
               <div className="flex gap-2">
                 {pharmacy.verification.storePhotoUrls.map((url, i) => (
                   <a key={i} href={url} target="_blank" rel="noreferrer" className="block rounded border border-border overflow-hidden">
-                    <img src={url} alt="Store" className="h-12 w-20 object-cover" />
+                    <Image src={url} alt="Store" width={80} height={48} unoptimized className="h-12 w-20 object-cover" />
                   </a>
                 ))}
               </div>
